@@ -2,6 +2,7 @@ package mcp_test
 
 import (
 	"encoding/json/v2"
+	"strings"
 	"testing"
 	"time"
 
@@ -155,5 +156,20 @@ func TestServersRefuseAnnotationsOutOfRange(t *testing.T) {
 	good := mcp.Annotations{Priority: new(0.5), LastModified: "2026-01-12T15:00:58Z", Audience: []mcp.Role{mcp.RoleUser}}
 	if err := (&mcp.Server{Name: "x", Resources: []mcp.Resource{badAnnotationsResource{good}}}).Check(); err != nil {
 		t.Error(err)
+	}
+}
+
+type spacedTool struct{}
+
+func (spacedTool) Name() string        { return "get weather" }
+func (spacedTool) Description() string { return "Has a space in its name." }
+func (spacedTool) Handle(*mcp.Request) (*mcp.Response, error) {
+	return mcp.Text(""), nil
+}
+
+func TestServersRefuseNamesTheSpecDoesnt(t *testing.T) {
+	err := (&mcp.Server{Name: "x", Tools: []mcp.Tool{spacedTool{}}}).Check()
+	if err == nil || !strings.Contains(err.Error(), `the tool name "get weather"`) {
+		t.Errorf("got %v", err)
 	}
 }

@@ -166,6 +166,9 @@ func (s *Servers) check() error {
 		problems = append(problems, w.server.Check())
 	}
 	for _, handle := range s.handles {
+		if handle == "" || strings.ContainsAny(handle, " \t\n") {
+			problems = append(problems, fmt.Errorf("the local MCP server handle %q must be one word", handle))
+		}
 		problems = append(problems, s.local[handle].Check())
 	}
 

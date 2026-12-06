@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"regexp"
 	"time"
 )
 
@@ -86,6 +87,10 @@ type Server struct {
 	AuthorizeTool func(r *Request, tool ToolInfo) error
 }
 
+// primitiveName matches the tool and prompt names the MCP specification
+// allows.
+var primitiveName = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,128}$`)
+
 // Check reports what keeps the server from serving, such as two tools with
 // one name or a URI template that doesn't parse. Applications check their
 // servers when they start.
@@ -98,6 +103,9 @@ func (s *Server) Check() error {
 			problems = append(problems, fmt.Errorf("the MCP server %q has two tools named %q", s.Name, name))
 		}
 		tools[name] = true
+		if !primitiveName.MatchString(name) {
+			problems = append(problems, fmt.Errorf("the MCP server %q: the tool name %q must be 1 to 128 letters, digits, underscores, dashes, or dots", s.Name, name))
+		}
 		if catalog, ok := tool.(interface{ check() error }); ok {
 			if err := catalog.check(); err != nil {
 				problems = append(problems, fmt.Errorf("the MCP server %q: %w", s.Name, err))
@@ -115,6 +123,9 @@ func (s *Server) Check() error {
 			problems = append(problems, fmt.Errorf("the MCP server %q has two prompts named %q", s.Name, name))
 		}
 		prompts[name] = true
+		if !primitiveName.MatchString(name) {
+			problems = append(problems, fmt.Errorf("the MCP server %q: the prompt name %q must be 1 to 128 letters, digits, underscores, dashes, or dots", s.Name, name))
+		}
 	}
 
 	for _, resource := range s.Resources {

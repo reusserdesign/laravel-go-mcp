@@ -5,6 +5,7 @@ import (
 	"encoding/json/v2"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 
 	laravel "go.laravel.com"
@@ -103,5 +104,11 @@ func equal(t *testing.T, got, want any) {
 	encodedWant, _ := json.Marshal(want, json.Deterministic(true))
 	if string(encodedGot) != string(encodedWant) {
 		t.Errorf("got %s, want %s", encodedGot, encodedWant)
+	}
+}
+
+func TestLocalHandlesAreOneWord(t *testing.T) {
+	if err := New(Local("two words", &Server{Name: "x"})).check(); err == nil || !strings.Contains(err.Error(), "must be one word") {
+		t.Errorf("got %v", err)
 	}
 }
