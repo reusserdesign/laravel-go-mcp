@@ -1,6 +1,9 @@
 package mcp
 
-import "context"
+import (
+	"context"
+	"strings"
+)
 
 // Resource is data a client can read by URI, such as a document, a record,
 // or a file:
@@ -122,14 +125,35 @@ func resourceDefinition(ctx context.Context, resource Resource) message {
 	return definition
 }
 
+// completer is a prompt or resource that suggests argument values.
+type completer interface {
+	Complete(argument, value string, context map[string]string) []string
+}
+
 // complete is the suggestions a prompt or resource gives for an argument as
 // the user types it.
 func complete(primitive any, argument, value string, context map[string]string) []string {
-	if completing, ok := primitive.(interface {
-		Complete(argument, value string, context map[string]string) []string
-	}); ok {
+	if completing, ok := primitive.(completer); ok {
 		return completing.Complete(argument, value, context)
 	}
 
 	return nil
+}
+
+// CompleteFrom is the candidates that start with value, ignoring case, in
+// their order: the suggestions a Complete method gives from a fixed list.
+//
+//	func (CityResource) Complete(argument, value string, _ map[string]string) []string {
+//		return mcp.CompleteFrom(value, "Paris", "Prague", "Tokyo")
+//	}
+func CompleteFrom(value string, candidates ...string) []string {
+	prefix := strings.ToLower(value)
+	matches := []string{}
+	for _, candidate := range candidates {
+		if strings.HasPrefix(strings.ToLower(candidate), prefix) {
+			matches = append(matches, candidate)
+		}
+	}
+
+	return matches
 }

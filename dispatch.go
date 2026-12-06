@@ -24,6 +24,14 @@ var cacheable = []string{
 	"resources/list",
 	"resources/templates/list",
 	"resources/read",
+	"skills/list",
+	"skills/get",
+}
+
+// CacheableMethods are the methods whose results carry cache hints, which
+// clients may use to cache them.
+func CacheableMethods() []string {
+	return slices.Clone(cacheable)
 }
 
 // call is what a transport knows about a request besides its message.
@@ -107,10 +115,16 @@ func (s *Server) finish(ctx context.Context, in incoming, result message) messag
 
 func (s *Server) answer(ctx context.Context, in incoming, c call) (message, *RPCError) {
 	switch in.method {
-	case "initialize":
+	case "initialize", "ping":
+		// The stateless protocol has neither: clients discover the server,
+		// and every request shows that it's alive.
+		if in.modern() {
+			break
+		}
+		if in.method == "ping" {
+			return message{}, nil
+		}
 		return s.initialize(ctx, in.params), nil
-	case "ping":
-		return message{}, nil
 	case "server/discover":
 		return s.discover(), nil
 	case "tools/list":
@@ -128,6 +142,9 @@ func (s *Server) answer(ctx context.Context, in incoming, c call) (message, *RPC
 	case "prompts/get":
 		return s.getPrompt(ctx, in, c)
 	case "completion/complete":
+		if !s.completes() {
+			return nil, &RPCError{Code: CodeMethodNotFound, Message: "Server does not support completions capability."}
+		}
 		return s.complete(ctx, in, c)
 	case "subscriptions/listen":
 		return s.listen(in, c), nil
@@ -426,7 +443,8 @@ func (s *Server) listen(in incoming, c call) message {
 	return message{"_meta": message{metaSubscriptionID: in.id}}
 }
 
-// paginate is one page of a listing, from the request's cursor.
+// paginate is one page of a listing, from the request's cursor and the
+// page size it asks for with per_page, up to the server's MaxPageSize.
 func (s *Server) paginate(in incoming, key string, items []message) (message, *RPCError) {
 	offset := 0
 	if cursor, ok := in.params["cursor"].(string); ok {
@@ -435,8 +453,13 @@ func (s *Server) paginate(in incoming, key string, items []message) (message, *R
 			return nil, invalidParams("Invalid params: the [cursor] is invalid.")
 		}
 		offset = decoded
+	} else if cursor, present := in.params["cursor"]; present && cursor != nil {
+		return nil, invalidParams("Invalid params: the [cursor] must be a string.")
 	}
-	size := s.pageSize()
+	size, err := s.perPage(in.params["per_page"])
+	if err != nil {
+		return nil, err
+	}
 
 	result := message{}
 	if offset+size < len(items) {
@@ -449,6 +472,19 @@ func (s *Server) paginate(in incoming, key string, items []message) (message, *R
 	result[key] = page
 
 	return result, nil
+}
+
+// perPage is the page size a listing asks for, or the server's.
+func (s *Server) perPage(requested any) (int, *RPCError) {
+	if requested == nil {
+		return min(s.pageSize(), s.maxPageSize()), nil
+	}
+	number, ok := requested.(float64)
+	if !ok || number != float64(int(number)) || number < 1 {
+		return 0, invalidParams("Invalid params: the [per_page] must be an integer of at least 1.")
+	}
+
+	return min(int(number), s.maxPageSize()), nil
 }
 
 func encodeCursor(offset int) string {

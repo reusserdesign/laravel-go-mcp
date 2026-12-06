@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"time"
 )
 
@@ -44,18 +45,27 @@ type Server struct {
 	Resources []Resource
 	Prompts   []Prompt
 
-	// PageSize is how many tools, resources, or prompts one page of a listing
-	// holds. It defaults to 50.
+	// PageSize is how many tools, resources, prompts, or skills one page of a
+	// listing holds when the client doesn't ask for a size with per_page. It
+	// defaults to 50.
 	PageSize int
+	// MaxPageSize caps the page size a client may ask for with per_page. It
+	// defaults to 50, or PageSize when that's larger.
+	MaxPageSize int
 	// Cache is how long clients may cache discovery, listings, and resource
 	// reads. It defaults to private, for zero milliseconds.
 	Cache Cacheable
 	// CacheMethods overrides Cache for one method's results, such as
 	// tools/list. A resource's own Cache method wins over both.
 	CacheMethods map[string]Cacheable
-	// Extensions advertise support for extensions, such as
-	// io.modelcontextprotocol/ui, with their settings.
+	// Extensions advertise support for extensions, with their settings. The
+	// server adds io.modelcontextprotocol/ui when it has an app resource and
+	// io.modelcontextprotocol/skills when it has skills.
 	Extensions map[string]any
+	// Capabilities are added to the capabilities the server advertises, such
+	// as {"logging": {}}, or replace one of them, such as
+	// {"tools": {"listChanged": true}}.
+	Capabilities map[string]any
 
 	// AuthorizeTool checks every tool call before the tool runs, such as for
 	// the scopes of the caller's access token. An error refuses the call: the
@@ -119,6 +129,31 @@ func (s *Server) pageSize() int {
 	return s.PageSize
 }
 
+func (s *Server) maxPageSize() int {
+	if s.MaxPageSize < 1 {
+		return max(50, s.pageSize())
+	}
+
+	return s.MaxPageSize
+}
+
+// completes reports whether any prompt or resource suggests argument values,
+// which is when the server offers completions.
+func (s *Server) completes() bool {
+	for _, prompt := range s.Prompts {
+		if _, ok := prompt.(completer); ok {
+			return true
+		}
+	}
+	for _, resource := range s.Resources {
+		if _, ok := resource.(completer); ok {
+			return true
+		}
+	}
+
+	return false
+}
+
 // implementation is the server as a client sees it, in serverInfo.
 func (s *Server) implementation(ctx context.Context) message {
 	info := message{"name": s.Name, "version": s.version()}
@@ -140,16 +175,30 @@ func (s *Server) implementation(ctx context.Context) message {
 
 func (s *Server) capabilities() message {
 	capabilities := message{
-		"tools":       message{"listChanged": false},
-		"resources":   message{"listChanged": false, "subscribe": false},
-		"prompts":     message{"listChanged": false},
-		"completions": message{},
+		"tools":     message{"listChanged": false},
+		"resources": message{"listChanged": false, "subscribe": false},
+		"prompts":   message{"listChanged": false},
 	}
-	if len(s.Extensions) > 0 {
-		capabilities["extensions"] = s.Extensions
+	if s.completes() {
+		capabilities["completions"] = message{}
 	}
+	if extensions := s.extensions(); len(extensions) > 0 {
+		capabilities["extensions"] = extensions
+	}
+	maps.Copy(capabilities, s.Capabilities)
 
 	return capabilities
+}
+
+// extensions are the extensions the server supports: its own, and those its
+// primitives need.
+func (s *Server) extensions() map[string]any {
+	extensions := maps.Clone(s.Extensions)
+	if extensions == nil {
+		extensions = map[string]any{}
+	}
+
+	return extensions
 }
 
 func (s *Server) tool(name string) (Tool, bool) {

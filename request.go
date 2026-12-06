@@ -178,6 +178,16 @@ func (r *Request) ClientSupports(capability string) bool {
 	return ok
 }
 
+// ClientSupportsExtension reports whether the client declared an extension,
+// such as io.modelcontextprotocol/ui, in its capabilities.
+func (r *Request) ClientSupportsExtension(extension string) bool {
+	capabilities, _ := r.meta[metaClientCapabilities].(map[string]any)
+	extensions, _ := capabilities["extensions"].(map[string]any)
+	_, ok := extensions[extension].(map[string]any)
+
+	return ok
+}
+
 // HTTP is the HTTP request the call arrived in, or nil over stdio and in
 // tests that don't go through HTTP.
 func (r *Request) HTTP() *web.Request {
