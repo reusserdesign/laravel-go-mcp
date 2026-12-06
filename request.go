@@ -29,6 +29,8 @@ type Request struct {
 	notify    func(message) error
 	// app is the settings of the app resource being read.
 	app AppMeta
+	// server is the server answering the request.
+	server *Server
 }
 
 // NewRequest returns a request with the given arguments, as a test or another

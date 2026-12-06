@@ -54,8 +54,10 @@ func JSON(value any) *Response {
 // with the same JSON as text for clients that only read text.
 func Structured(value any) *Response {
 	plain := plainJSON(value)
+	res := JSON(plain).WithStructuredContent(plain)
+	res.content[0].mirrorsStructured = true
 
-	return JSON(plain).WithStructuredContent(plain)
+	return res
 }
 
 func Image(data []byte, mimeType string) *Response {

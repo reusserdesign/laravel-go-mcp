@@ -159,6 +159,8 @@ type Content struct {
 	role        Role
 	annotations Annotations
 	meta        map[string]any
+	// mirrorsStructured marks text that repeats the structured content.
+	mirrorsStructured bool
 }
 
 func TextContent(text string) Content {

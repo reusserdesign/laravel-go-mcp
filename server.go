@@ -91,6 +91,11 @@ func (s *Server) Check() error {
 			problems = append(problems, fmt.Errorf("the MCP server %q has two tools named %q", s.Name, name))
 		}
 		tools[name] = true
+		if catalog, ok := tool.(interface{ check() error }); ok {
+			if err := catalog.check(); err != nil {
+				problems = append(problems, fmt.Errorf("the MCP server %q: %w", s.Name, err))
+			}
+		}
 		if _, err := MirroredParameters(toolSchema(tool).inputSchema()); err != nil {
 			problems = append(problems, fmt.Errorf("the MCP server %q: the tool %q: %w", s.Name, name, err))
 		}

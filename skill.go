@@ -424,7 +424,7 @@ func (s *Server) skills(ctx context.Context, r *Request) []*loadedSkill {
 }
 
 func (s *Server) listSkills(ctx context.Context, in incoming, c call) (message, *RPCError) {
-	r := request(ctx, in, c, nil)
+	r := s.request(ctx, in, c, nil)
 	var skills []message
 	for _, skill := range s.skills(ctx, r) {
 		described, err := skill.message()
@@ -440,7 +440,7 @@ func (s *Server) listSkills(ctx context.Context, in incoming, c call) (message, 
 
 func (s *Server) getSkill(ctx context.Context, in incoming, c call) (message, *RPCError) {
 	uri, _ := in.params["uri"].(string)
-	r := request(ctx, in, c, nil)
+	r := s.request(ctx, in, c, nil)
 	for _, skill := range s.skills(ctx, r) {
 		if skill.uri != uri {
 			continue

@@ -185,18 +185,18 @@ func (s *Server) discover() message {
 }
 
 // request is the request a tool, resource, or prompt sees.
-func request(ctx context.Context, in incoming, c call, arguments map[string]any) *Request {
+func (s *Server) request(ctx context.Context, in incoming, c call, arguments map[string]any) *Request {
 	r := NewRequest(ctx, arguments)
 	if meta := in.meta(); meta != nil {
 		r.meta = meta
 	}
-	r.http, r.notify = c.http, c.notify
+	r.http, r.notify, r.server = c.http, c.notify, s
 
 	return r
 }
 
 func (s *Server) listTools(ctx context.Context, in incoming, c call) (message, *RPCError) {
-	r := request(ctx, in, c, nil)
+	r := s.request(ctx, in, c, nil)
 	var tools []message
 	for _, tool := range s.Tools {
 		if offered(tool, r) {
@@ -216,29 +216,35 @@ func (s *Server) callTool(ctx context.Context, in incoming, c call) (message, *R
 	if err != nil {
 		return nil, err
 	}
-	r := request(ctx, in, c, arguments)
+	r := s.request(ctx, in, c, arguments)
 
 	tool, found := s.tool(name)
 	if !found || !offered(tool, r) {
 		return nil, invalidParams("Tool [%s] not found.", name)
 	}
 
+	return toolResult(s.invoke(tool, r), true), nil
+}
+
+// invoke authorizes a call of tool and runs it, turning an error into a
+// tool error the model sees.
+func (s *Server) invoke(tool Tool, r *Request) *Response {
 	if s.AuthorizeTool != nil {
 		if err := s.AuthorizeTool(r, toolInfo(tool)); err != nil {
-			return toolResult(Error(toolErrorMessage(ctx, err))), nil
+			return Error(toolErrorMessage(r, err))
 		}
 	}
 
-	res, handleErr := run(tool.Handle, r)
-	if handleErr != nil {
-		res = Error(toolErrorMessage(ctx, handleErr))
+	res, err := run(tool.Handle, r)
+	if err != nil {
+		res = Error(toolErrorMessage(r, err))
 	}
 
-	return toolResult(res), nil
+	return res
 }
 
 func (s *Server) listResources(ctx context.Context, in incoming, c call, templates bool) (message, *RPCError) {
-	r := request(ctx, in, c, nil)
+	r := s.request(ctx, in, c, nil)
 	var resources []message
 	for _, resource := range s.Resources {
 		_, templated := resourceTemplate(resource)
@@ -264,7 +270,7 @@ func (s *Server) readResource(ctx context.Context, in incoming, c call) (message
 	if err != nil {
 		return nil, err
 	}
-	r := request(ctx, in, c, nil)
+	r := s.request(ctx, in, c, nil)
 	r.uri = uri
 
 	resource, variables, found := s.resourceAt(uri, r)
@@ -331,7 +337,7 @@ func (s *Server) resourceAt(uri string, r *Request) (Resource, map[string]string
 }
 
 func (s *Server) listPrompts(ctx context.Context, in incoming, c call) (message, *RPCError) {
-	r := request(ctx, in, c, nil)
+	r := s.request(ctx, in, c, nil)
 	var prompts []message
 	for _, prompt := range s.Prompts {
 		if offered(prompt, r) {
@@ -361,7 +367,7 @@ func (s *Server) getPrompt(ctx context.Context, in incoming, c call) (message, *
 	if err != nil {
 		return nil, err
 	}
-	r := request(ctx, in, c, arguments)
+	r := s.request(ctx, in, c, arguments)
 
 	prompt, found := s.prompt(name, r)
 	if !found {
@@ -406,7 +412,7 @@ func (s *Server) complete(ctx context.Context, in incoming, c call) (message, *R
 			}
 		}
 	}
-	r := request(ctx, in, c, nil)
+	r := s.request(ctx, in, c, nil)
 
 	var values []string
 	switch kind, _ := ref["type"].(string); kind {
@@ -564,11 +570,12 @@ func run(handle func(r *Request) (*Response, error), r *Request) (res *Response,
 	return res, err
 }
 
-// toolResult is a tool response as a tools/call result.
-func toolResult(res *Response) message {
+// toolResult is a tool response as a tools/call result. Without mirror, it
+// leaves out the text that only repeats the structured content.
+func toolResult(res *Response, mirror bool) message {
 	content := []message{}
 	for _, piece := range res.content {
-		if piece.kind != blobContent {
+		if piece.kind != blobContent && (mirror || !piece.mirrorsStructured) {
 			content = append(content, piece.block())
 		}
 	}
