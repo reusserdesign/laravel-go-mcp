@@ -18,6 +18,7 @@ import (
 type endpoint struct {
 	server *Server
 	config Config
+	oauth  *OAuthServer
 }
 
 type bodyKey struct{}
@@ -353,6 +354,7 @@ func mismatch(detail string) *RPCError {
 // expected.
 type advertiseProtectedResource struct {
 	protected bool
+	scopes    []string
 }
 
 func (m advertiseProtectedResource) Handle(r *web.Request, next web.Next) *web.Response {
@@ -363,7 +365,10 @@ func (m advertiseProtectedResource) Handle(r *web.Request, next web.Next) *web.R
 
 	challenge := `Bearer realm="mcp"`
 	if m.protected {
-		challenge = fmt.Sprintf(`Bearer resource_metadata="%s"`, appURL(r, metadataPath+r.URL.Path))
+		challenge = fmt.Sprintf(`Bearer realm="mcp", resource_metadata="%s"`, appURL(r, metadataPath+r.URL.Path))
+		if len(m.scopes) > 0 {
+			challenge += fmt.Sprintf(`, scope="%s"`, strings.Join(m.scopes, " "))
+		}
 	}
 	res.Header.Set("WWW-Authenticate", challenge)
 
@@ -378,9 +383,13 @@ const metadataPath = "/.well-known/oauth-protected-resource"
 func (e endpoint) protectedResourceMetadata(path string) web.Handler {
 	return func(r *web.Request) *web.Response {
 		cfg := config.From(r)
+		servers := e.config.AuthorizationServers
+		if len(servers) == 0 && e.oauth != nil {
+			servers = []string{e.oauth.issuer(r)}
+		}
 		metadata := map[string]any{
 			"resource":                 strings.TrimRight(appURL(r, path), "/"),
-			"authorization_servers":    e.config.AuthorizationServers,
+			"authorization_servers":    servers,
 			"bearer_methods_supported": []string{"header"},
 			"resource_name":            cfg.App.Name,
 		}

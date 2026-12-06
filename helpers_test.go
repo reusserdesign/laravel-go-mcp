@@ -50,6 +50,13 @@ func appServing(t testing.TB, options ...mcp.Option) *laraveltest.Client {
 		laraveltest.Env(map[string]string{"APP_URL": "https://app.example.test", "APP_DEBUG": "false"}))
 }
 
+// appServingWith is appServing with other test options.
+func appServingWith(t testing.TB, with []laraveltest.Option, options ...mcp.Option) *laraveltest.Client {
+	t.Helper()
+
+	return laraveltest.New(t, laravel.Options{Packages: []laravel.Package{mcp.New(options...)}}, with...)
+}
+
 func weather() *mcp.Server {
 	return &mcp.Server{
 		Name:         "Weather Server",

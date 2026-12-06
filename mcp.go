@@ -73,6 +73,7 @@ type Servers struct {
 	local     map[string]*Server
 	handles   []string
 	configure []func(cfg *Config)
+	oauth     *OAuthServer
 }
 
 type webServer struct {
@@ -132,6 +133,9 @@ func (s *Servers) Register(app *laravel.Registrar) error {
 	for _, change := range s.configure {
 		change(&cfg)
 	}
+	if s.oauth != nil {
+		s.oauth.defaults(&cfg, func(name string) []string { return list(app.Env(), name) })
+	}
 
 	if err := s.check(); err != nil {
 		return err
@@ -165,11 +169,13 @@ func (s *Servers) check() error {
 }
 
 func (s *Servers) routes(route *routing.Router, cfg Config) {
-	protected := len(cfg.AuthorizationServers) > 0
+	protected := len(cfg.AuthorizationServers) > 0 || s.oauth != nil
 
+	var paths []string
 	for _, w := range s.web {
-		e := endpoint{server: w.server, config: cfg}
-		middleware := append([]web.Middleware{advertiseProtectedResource{protected: protected}, readMessage{}}, w.middleware...)
+		paths = append(paths, w.path)
+		e := endpoint{server: w.server, config: cfg, oauth: s.oauth}
+		middleware := append([]web.Middleware{advertiseProtectedResource{protected: protected, scopes: cfg.Scopes}, readMessage{}}, w.middleware...)
 		route.Post(w.path, e.handle).Middleware(middleware...).Name(routeName(w.path))
 
 		if protected {
@@ -178,7 +184,10 @@ func (s *Servers) routes(route *routing.Router, cfg Config) {
 	}
 
 	if protected {
-		route.Get(metadataPath, endpoint{config: cfg}.protectedResourceMetadata("/"))
+		route.Get(metadataPath, endpoint{config: cfg, oauth: s.oauth}.protectedResourceMetadata("/")).Name("mcp.oauth.protected-resource")
+	}
+	if s.oauth != nil {
+		s.oauth.routes(route, paths)
 	}
 }
 

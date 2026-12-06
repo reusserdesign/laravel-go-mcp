@@ -275,7 +275,7 @@ func TestAnAuthorizationServerPublishesProtectedResourceMetadata(t *testing.T) {
 
 	post(t, client, "/mcp/private", "tools/list", "", nil).
 		AssertUnauthorized().
-		AssertHeader("WWW-Authenticate", `Bearer resource_metadata="https://app.example.test/.well-known/oauth-protected-resource/mcp/private"`)
+		AssertHeader("WWW-Authenticate", `Bearer realm="mcp", resource_metadata="https://app.example.test/.well-known/oauth-protected-resource/mcp/private", scope="mcp:read mcp:write"`)
 
 	client.Get("/.well-known/oauth-protected-resource/mcp/private").
 		AssertOK().
