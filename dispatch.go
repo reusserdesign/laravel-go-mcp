@@ -235,6 +235,13 @@ func (s *Server) invoke(tool Tool, r *Request) *Response {
 		}
 	}
 
+	if s.ValidateInput {
+		schema, _ := plainJSON(toolSchema(tool).inputSchema()).(map[string]any)
+		if problems := checkArguments(schema, r.arguments); len(problems) > 0 {
+			return Error(strings.Join(problems, " "))
+		}
+	}
+
 	res, err := run(tool.Handle, r)
 	if err != nil {
 		res = Error(toolErrorMessage(r, err))

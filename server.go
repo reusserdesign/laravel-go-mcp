@@ -70,6 +70,13 @@ type Server struct {
 	// {"tools": {"listChanged": true}}.
 	Capabilities map[string]any
 
+	// ValidateInput checks every tool call's arguments against the tool's
+	// input schema before the tool runs: types, required properties, enums,
+	// bounds, patterns, and additional properties. The model sees each
+	// problem in a tool error. Tools still apply their own rules with
+	// Request.Validate.
+	ValidateInput bool
+
 	// AuthorizeTool checks every tool call before the tool runs, such as for
 	// the scopes of the caller's access token. An error refuses the call: the
 	// model sees its message in a tool error, as it would see the tool's own
