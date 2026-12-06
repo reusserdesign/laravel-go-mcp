@@ -1,14 +1,17 @@
 # laravel-go-mcp
 
-Serve [Model Context Protocol](https://modelcontextprotocol.io) servers from a [Laravel for Go](https://go.laravel.com) application. AI clients, such as Claude, can then call the app's tools, read its resources and use its prompts.
+Serve [Model Context Protocol](https://modelcontextprotocol.io) servers from a [Laravel for Go](https://go.laravel.com) application, and connect to other MCP servers from it. AI clients, such as Claude, can then call the app's tools, read its resources, use its prompts and skills, and open its MCP Apps.
 
-It is a port of [`laravel/mcp`](https://github.com/laravel/mcp): servers, tools, resources and prompts, `Mcp::web` and `Mcp::local`, `mcp:start`, `mcp:inspector` and test assertions, written the Go way. See [Compared with laravel/mcp](#compared-with-laravelmcp).
+It is a port of [`laravel/mcp`](https://github.com/laravel/mcp) v1: servers, tools, resources, prompts, skills, MCP Apps, tool search, the MCP client with OAuth, `Mcp::web`, `Mcp::local`, `Mcp::oauthRoutes`, the `mcp:*` and `make:mcp-*` commands and the test assertions, written the Go way. See [Compared with laravel/mcp](#compared-with-laravelmcp).
 
 - Protocol `2026-07-28`, which is stateless (`server/discover`, `_meta` on every request). Clients of `2025-03-26` to `2025-11-25` connect with `initialize` and are served without sessions.
 - Streamable HTTP on a web route, behind your own middleware. A call answers with JSON. It changes to a server-sent event (SSE) stream when the call sends a notification, such as progress.
 - stdio with `mcp:start {handle}`.
-- Tools, resources, URI-template resources and prompts. JSON Schema for tool input and output, content types, tool annotations, icons, completions, pagination and cache hints.
-- A per-call tool authorization hook, and RFC 9728 protected resource metadata for OAuth.
+- Tools, resources, URI-template resources, prompts and skills. JSON Schema for tool input and output, content types (including resource links and embedded resources), tool and resource annotations, icons, completions, pagination with `per_page`, cache hints and `Mcp-Param-*` header mirroring.
+- MCP Apps: app resources with their CSP, permissions and sandbox domain, linked from tools.
+- Tool search: `search_tools` and `execute_tools` in front of a large catalog.
+- OAuth: protected resource metadata, and optionally authorization server metadata with dynamic client registration. A per-call tool authorization hook.
+- A `client` package to call other MCP servers over HTTP or stdio, with OAuth, caching and a test fake.
 - An `mcptest` package to test servers without HTTP.
 
 ## Install
@@ -70,24 +73,67 @@ func Weather() *mcp.Server {
 
 ### Tools
 
-Optional methods: `Name`, `Title`, `Schema`, `OutputSchema`, `Annotations`, `Icons`, `Meta` and `ShouldRegister(*mcp.Request) bool`.
+Optional methods: `Name`, `Title`, `Schema`, `OutputSchema`, `Annotations`, `Icons`, `Meta`, `RendersApp` (see [MCP Apps](#mcp-apps)) and `ShouldRegister(*mcp.Request) bool`.
 
 - **Schema.** `mcp.SchemaOf[T]()` builds the schema from struct tags. A field is required unless its `json` tag has `omitempty` or `omitzero`. Other tags are `description`, `title`, `format`, `pattern`, `enum` (comma list), `default`, `min` and `max` (length for strings, items for slices, value for numbers), and `header` (mirrors the argument in an `Mcp-Param-*` header). For anything else, return a literal `mcp.Schema{...}` map.
-- **Arguments.** Use `r.Validate[T]()` (bind plus the type's `Rules`), `r.ValidateInto(&dst, fields...)`, `r.Bind[T]()`, `r.Get("a.b.0")` or `r.String("key")`.
-- **Responses.** Use `mcp.Text`, `JSON`, `Structured` (structured content, mirrored as text), `Image`, `Audio`, `Blob`, `Link`, `Error` and `Many(...Content)`. Join them with `.And(...)`.
+- **Arguments.** Use `r.Validate[T]()` (bind plus the type's `Rules`), `r.ValidateInto(&dst, fields...)`, `r.Bind[T]()`, `r.Get("a.b.0")` or `r.String("key")`. With `Server.ValidateInput`, every call's arguments are also checked against the input schema before the tool runs.
+- **Responses.** Use `mcp.Text`, `JSON`, `Structured` (structured content, mirrored as text), `Image`, `Audio`, `Blob`, `Error` and `Many(...Content)`, and join them with `.And(...)`. Link to a resource with `mcp.LinkTo(r, resource)` or `mcp.Link(mcp.ResourceLink{...})`, embed its contents with `mcp.Embed(r, resource, variables)`, turn text into an embedded resource with `.AsResource(uri, mimeType)`, and read media with `mcp.FromStorage(r, path, disk)`. `.WithMeta`, `.WithAnnotations` and `.AsAssistant` apply to the whole response.
 - **Errors.** An error from `Handle` becomes a tool result with `isError: true`. The model sees validation messages and the message of 4xx errors (`web.Errorf(404, "...")`). Other errors show "An internal server error occurred." and are reported, unless `APP_DEBUG` is on.
 - **Progress.** `r.Progress(done, total, "Importing Paris...")` sends `notifications/progress` when the client asked for it. On HTTP, this turns the answer into an SSE stream.
 - **Cancellation.** `r` is a `context.Context`. A long tool must stop when `r.Done()` closes. It closes when a stdio client sends `notifications/cancelled` or an HTTP client disconnects.
 
 ### Resources and prompts
 
-A resource has `Description` and `Handle`. Optional methods: `URI` (default `file://resources/{name}`), `URITemplate` (such as `weather://cities/{city}`; template variables come through `r.String("city")`), `MimeType` (default `text/plain`), `Complete(argument, value, context)`, `Annotations`, `Size`, `Cache`, `Icons`, `Meta` and `ShouldRegister`.
+A resource has `Description` and `Handle`. Optional methods: `URI` (default `file://resources/{name}`), `URITemplate` (such as `weather://cities/{city}`; template variables come through `r.String("city")`), `MimeType` (default `text/plain`), `Complete(argument, value, context)` (`mcp.CompleteFrom(value, candidates...)` matches a fixed list), `Annotations` (audience, priority from 0 to 1, last modified), `Size`, `Cache`, `Icons`, `Meta`, `App` (see [MCP Apps](#mcp-apps)) and `ShouldRegister`.
 
 A prompt has `Description` and `Handle`, plus an optional `Arguments() []mcp.Argument`. Return messages with `mcp.Many(mcp.TextContent("...").AsAssistant(), mcp.TextContent("..."))`.
 
 ### Server options
 
-`Server` is a struct literal: `Name`, `Version` (default `0.0.1`), `Title`, `Description`, `WebsiteURL`, `Instructions`, `Icons` (a relative `Src` resolves against `APP_URL`), `PageSize` (default 50), `Cache` and `CacheMethods` (cache hints such as `mcp.CachePublic(30*time.Second)`), `Extensions` and `AuthorizeTool`. Two tools or two prompts with one name, or a malformed URI template, stop the app at startup.
+`Server` is a struct literal: `Name`, `Version` (default `0.0.1`), `Title`, `Description`, `WebsiteURL`, `Instructions`, `Icons` (a relative `Src` resolves against `APP_URL`), `Tools`, `Resources`, `Prompts`, `Skills`, `PageSize` (default 50) and `MaxPageSize` (the most a client may ask for with `per_page`), `Cache` and `CacheMethods` (cache hints such as `mcp.CachePublic(30*time.Second)`), `Extensions`, `Capabilities`, `ValidateInput` and `AuthorizeTool`. Duplicate names, names the spec doesn't allow, a malformed URI template, an `x-mcp-header` a client can't honor, or annotations out of range stop the app at startup.
+
+### Skills
+
+A skill is a directory with a `SKILL.md` whose YAML frontmatter names and describes it, plus any files it refers to. Clients list skills with `skills/list`, get one with `skills/get`, and read their files as `skill://{name}/{file}` resources. The server advertises `io.modelcontextprotocol/skills`.
+
+```go
+type WeatherReportSkill struct{}
+
+func (WeatherReportSkill) Path() string { return "skills/weather-report" } // resources/skills/weather-report
+```
+
+Optional methods: `FS() fs.FS` (read the directory from an `embed.FS`), `URI` and `ShouldRegister`. `mcp.SkillDirectory(path)`, `mcp.EmbeddedSkill(fsys, dir)` and `mcp.InlineSkill{Name, Description, Instructions, Files}` need no type of their own. A skill with invalid frontmatter, too many files, or a name that doesn't match its directory is reported and left out.
+
+### MCP Apps
+
+An app resource is HTML that hosts render in a sandbox. A resource with an `App() mcp.AppMeta` method is one: its URI defaults to `ui://resources/{name}`, its MIME type to `text/html;profile=mcp-app`, and its listing and contents carry the CSP, permissions, sandbox domain and border preference in `_meta.ui`. A tool's `RendersApp() mcp.AppLink` shows its results in the app.
+
+```go
+func (DashboardApp) App() mcp.AppMeta {
+	return mcp.AppMeta{
+		CSP:         mcp.CSP{ConnectDomains: []string{"https://api.weather.example"}},
+		Permissions: []mcp.Permission{mcp.PermissionGeolocation},
+		Libraries:   []mcp.Library{mcp.Tailwind},
+	}
+}
+
+func (DashboardApp) Handle(r *mcp.Request) (*mcp.Response, error) {
+	return mcp.View(r, "mcp.dashboard-app", nil) // {{ mcpApp }} in the view loads the SDK and libraries
+}
+```
+
+`mcp.App(r, mcp.AppPage{...})` writes the page without a view, and `mcp.HTML(r, path)` reads one from `resources/`. Both load the MCP App SDK (`createMcpApp`) of laravel/mcp.
+
+### Tool search
+
+A server with many tools can put them behind `search_tools` and `execute_tools`, so the model searches the catalog instead of reading every definition:
+
+```go
+catalog := mcp.ToolSearch{Catalog: []mcp.Tool{CreateInvoiceTool{}, RefundOrderTool{}}}
+server.Tools = append(server.Tools, catalog.Tools()...)
+```
+
+Catalog tools keep `ShouldRegister`, and `AuthorizeTool` checks each executed call. `MaxToolCalls` (10) and `MaxOutputBytes` (64 KiB) bound a call.
 
 ## Serve over HTTP and stdio
 
@@ -104,7 +150,10 @@ Packages: []laravel.Package{
 
 - `mcp.Web(path, server, middleware...)` registers `POST path` as a bare route: no session, no CSRF and no prefix. Add authentication and rate limiting as middleware. `GET` gives 405, because the server never opens a stream that the client did not ask for.
 - `mcp.Local(handle, server)` serves the server with `laravel mcp:start weather` (or `./app mcp:start weather`). Configure MCP clients to run that command.
-- `laravel mcp:inspector weather` or `laravel mcp:inspector /mcp/weather` opens the MCP Inspector.
+- `laravel mcp:inspector weather`, `laravel mcp:inspector /mcp/weather` or `laravel mcp:inspector https://...` opens the MCP Inspector, with `--host` and `--port`.
+- `laravel mcp:list` lists the servers and what each offers; `-v` names every tool, resource, prompt and skill.
+- `make:mcp-server`, `make:mcp-tool`, `make:mcp-resource`, `make:mcp-prompt`, `make:mcp-app-resource` (with its view) and `make:mcp-skill` (with its `SKILL.md`) write stubs under `mcp/`. They take `CurrentWeather` or `current-weather` and overwrite only with `--force`.
+- `mcp:start` refuses to run when `LOG_CHANNEL` includes `stdout`, which would corrupt the protocol.
 
 ### Environment
 
@@ -112,7 +161,10 @@ Packages: []laravel.Package{
 | --- | --- | --- |
 | `MCP_ALLOWED_ORIGINS` | empty | Origins (besides `APP_URL`) whose web pages may call the endpoints. `*` allows any. Other origins get 403. |
 | `MCP_AUTHORIZATION_SERVERS` | empty | OAuth authorization servers. When set, the package publishes `/.well-known/oauth-protected-resource[/path]` and a 401 carries `WWW-Authenticate: Bearer resource_metadata="..."`. |
-| `MCP_SCOPES` | empty | `scopes_supported` in that metadata. |
+| `MCP_SCOPES` | empty | `scopes_supported` in that metadata, and `scope` in the 401's challenge. |
+| `MCP_AUTHORIZATION_SERVER` | `APP_URL` | The issuer, with `mcp.OAuth`. |
+| `MCP_REDIRECT_DOMAINS` | `*` | With `mcp.OAuth`, prefixes registered redirect URIs must start with. Listing `http://localhost` allows any loopback port. |
+| `MCP_CUSTOM_SCHEMES` | empty | With `mcp.OAuth`, schemes of native clients' redirect URIs, such as `cursor` or `vscode`. |
 
 Lists use commas or spaces. `mcp.Configure(func(*mcp.Config))` changes them in code.
 
@@ -147,6 +199,43 @@ MCP_SCOPES=mcp:read,mcp:write
 
 A client without a token gets 401 with the `resource_metadata` link. It reads the metadata, signs in with passport and calls again with the bearer token. Passport then checks the read or write scope on each call.
 
+### Without passport: `mcp.OAuth`
+
+With another OAuth implementation, `mcp.OAuth` does what `Mcp::oauthRoutes()` does: it publishes authorization server metadata at `/.well-known/oauth-authorization-server[/path]`, points the protected resource metadata at it, and serves dynamic client registration at `/oauth/register`, checking redirect URIs as upstream does. Your `Register` hook stores the client.
+
+```go
+mcp.OAuth(mcp.OAuthServer{
+	AuthorizationEndpoint: "/oauth/authorize",
+	TokenEndpoint:         "/oauth/token",
+	Register: func(r *web.Request, registration mcp.ClientRegistration) (mcp.RegisteredClient, error) {
+		return clients.CreatePublic(r, registration.Name, registration.RedirectURIs)
+	},
+}),
+```
+
+`mcp.DenyFraming{}` is middleware that keeps consent pages out of frames. `Config.ResourceMetadataURL` points the 401 elsewhere.
+
+## Call other MCP servers
+
+The `client` package connects to MCP servers over Streamable HTTP or stdio, as laravel/mcp's `Client` does:
+
+```go
+import "github.com/reusserdesign/laravel-go-mcp/client"
+
+github := client.Web("https://api.githubcopilot.com/mcp/", client.WithToken(token), client.OnlyTools("search_*"))
+playwright := client.Local("npx", []string{"-y", "@playwright/mcp@latest", "--headless"})
+
+tools, err := github.Tools(ctx)
+result, err := github.CallTool(ctx, "search_issues", map[string]any{"query": "is:open"})
+fmt.Println(result.Text())
+```
+
+A client probes `server/discover` and falls back to `initialize` for `2025-11-25` and `2025-06-18` servers. It also has `Ping`, `Prompts`, `GetPrompt`, `Resources`, `ResourceTemplates`, `ReadResource`, `ServerInfo`, `Capabilities` and `Instructions`. Options include `WithHeaders`, `WithTokenSource`, `WithTimeout`, `WithProtocolVersion`, `ExceptTools` and `WithCache(client.LaravelCache(""))`, which caches what servers mark cacheable.
+
+`client.NewManager(map[string]client.Config{...})` builds named clients from config, like `Mcp::client('github')`. A server that needs authorization answers with an `*client.AuthorizationRequiredError`; `c.OAuth()` discovers its authorization server, registers dynamically, runs the authorization code flow with PKCE, refreshes tokens and supports client credentials. `client.NewOAuthRoutes(manager, client.OAuthRoute{Client: "linear", Handler: store})` adds the connect, callback and client metadata routes of `Mcp::oAuthRoutesFor`.
+
+In tests, `clienttest.Serve(t, ctx, server)` connects a client to an `mcp.Server` in memory and records its requests, and `clienttest.NewFake(t)` scripts a server; `manager.Fake("github", fake.Client())` swaps it in.
+
 ## Testing
 
 Use `mcptest` to call a server as a client would, without HTTP. It needs a context that carries the app, such as `laraveltest.Client.Context()`:
@@ -167,7 +256,7 @@ func TestCurrentWeather(t *testing.T) {
 }
 ```
 
-`Client` has `Tool`, `ToolNamed`, `Prompt`, `PromptNamed`, `Resource`, `Tools`, `Prompts`, `Resources`, `Request` (any method), `ActingAs` and `WithClientCapabilities`. `Response` has `AssertOK`, `AssertHasErrors`, `AssertSee`, `AssertDontSee`, `AssertErrorCode`, `AssertStructuredContent*`, `AssertSentNotification`, `AssertNotificationCount`, `AssertSentProgress`, `AssertName`, `AssertTitle` and `AssertDescription`.
+`Client` has `Tool`, `ToolNamed`, `Prompt`, `PromptNamed`, `Resource`, `Skill`, `Tools`, `Prompts`, `Resources`, `Skills`, `Completion`, `Instructions`, `Capabilities`, `ServerInfo`, `Request` (any method), `ActingAs` and `WithClientCapabilities`. `Response` has `AssertOK`, `AssertHasErrors`, `AssertHasNoErrors`, `AssertSee`, `AssertDontSee`, `AssertErrorCode`, `AssertName`, `AssertTitle`, `AssertDescription`, the notification and progress assertions, the completion assertions (`AssertHasCompletions`, `AssertCompletionValues`, `AssertCompletionCount`), `AssertAuthenticated`, `AssertGuest`, `AssertAuthenticatedAs`, and laravel/mcp's structured content assertions: exact, similar, paths, canonicalizing, fragments, missing, structure, and array or object. `Dump` logs a response.
 
 To test the HTTP layer (headers, middleware, status codes), post to the route with `laraveltest` as usual. See `http_test.go`.
 
@@ -179,17 +268,31 @@ The official `github.com/modelcontextprotocol/go-sdk` (v1.7+) supports `2026-07-
 - **Framework fit.** Handlers get a `*web.Request` with the app's auth guard, validation (`r.Validate`), error statuses (`web.Errorf`) and error reporting. With the SDK, an adapter layer would be needed between its handler types and Laravel's.
 - **Dependencies.** The SDK brings about 8 modules (JWT, a JSON Schema library, URI templates, OAuth2 and others). This package uses only the framework and the standard library, including `encoding/json/v2`.
 
-The package is about 3,300 lines with comments, plus 670 for `mcptest`.
+The server package uses only the framework and the standard library, as does the client.
 
 ## Compared with laravel/mcp
 
-The same:
+Every feature of laravel/mcp v1 is here:
 
-- Servers with a name, version, instructions, tools, resources and prompts. Web servers with `mcp.Web`, local servers with `mcp.Local`.
-- `mcp:start` and `mcp:inspector`.
-- Tool input and output schemas, annotations (read-only, destructive, idempotent, open world), `ShouldRegister`, validation messages shown to the model, and text, image, audio, blob and structured responses.
-- Resources with URIs, URI templates and MIME types. Prompts with arguments.
-- Testing a server without HTTP, with `AssertOK`, `AssertSee`, `AssertHasErrors` and `ActingAs`.
+| laravel/mcp | Here |
+| --- | --- |
+| `Server` with name, version, instructions, icons, capabilities, extensions, pagination, `Cacheable` | `mcp.Server` struct fields |
+| `Tool`, `Resource`, `Prompt`, `#[Name]`, `#[Title]`, `#[Description]`, `#[Uri]`, `#[MimeType]`, `#[Icon]`, `shouldRegister` | Types with optional methods |
+| Tool annotations, resource `Audience`, `Priority`, `LastModified` | `ToolAnnotations`, `Annotations` |
+| Text, image, audio, blob, structured, JSON, error, resource link, embedded resource, `asResource`, `fromStorage`, `html`, `view` | `mcp.Text`, `Image`, `Audio`, `Blob`, `Structured`, `JSON`, `Error`, `LinkTo`, `Embed`, `AsResource`, `FromStorage`, `HTML`, `View` |
+| Progress and notifications from generators | `r.Progress`, `r.Notify` |
+| Completions (`match`, `result`) | `Complete` methods, `CompleteFrom` |
+| `CursorPaginator`, `per_page` | Cursor pagination with `PageSize` and `MaxPageSize` |
+| Skills (`Skill`, `DirectorySkill`, `InlineSkill`, `skills/list`, `skills/get`) | `Skill`, `SkillDirectory`, `EmbeddedSkill`, `InlineSkill` |
+| `AppResource`, `#[AppMeta]`, `Csp`, `Permissions`, `Library`, `#[RendersApp]`, `x-mcp::app` | `App() AppMeta`, `CSP`, `Permission`, `Library`, `RendersApp() AppLink`, `mcp.App`, `{{ mcpApp }}` |
+| `ToolSearch`, `search_tools`, `execute_tools` | `mcp.ToolSearch` |
+| `subscriptions/listen` | Acknowledged and closed, as upstream |
+| `Mcp-*` header checks, `MirroredParameters` | The same checks, `MirroredParameters`, `MirroredHeaders` |
+| `Mcp::web`, `Mcp::local` | `mcp.Web`, `mcp.Local` |
+| `Mcp::oauthRoutes`, `OAuthRegisterController`, `AddAuthorizationFramingHeaders` | `mcp.OAuth`, `mcp.DenyFraming`, or laravel-go-passport |
+| `mcp:start`, `mcp:inspector`, `make:mcp-server`, `-tool`, `-resource`, `-prompt`, `-app-resource`, `-skill` | The same commands, plus `mcp:list` |
+| `Client`, `WebClient`, `Mcp::client`, OAuth client, `Mcp::oAuthRoutesFor`, response cache | The `client` package |
+| `Server::tool(...)->assert*` testing | `mcptest` |
 
 Different:
 
@@ -197,7 +300,6 @@ Different:
 - Schemas come from struct tags (`mcp.SchemaOf[T]`) or a literal map, not the `JsonSchema` builder.
 - Progress uses `r.Progress(...)` instead of yielding notifications from a generator.
 - Middleware goes to `mcp.Web` as arguments, not `->middleware(...)`.
-- OAuth comes from [laravel-go-passport](https://github.com/reusserdesign/laravel-go-passport) and `MCP_AUTHORIZATION_SERVERS`, not `Mcp::oauthRoutes()`.
-- A duplicate name is a startup error.
-- There are no `make:mcp-*` generators.
-- It adds the stateless `2026-07-28` protocol, cache hints and a per-call `AuthorizeTool` hook.
+- A duplicate name, or a name the spec doesn't allow, is a startup error.
+- SKILL.md frontmatter is read by a strict YAML subset reader rather than Symfony YAML: anchors, aliases and tags are refused.
+- It adds `mcp:list`, cache hints per method, a per-call `AuthorizeTool` hook, optional input schema validation, and `mcptest` assertions for who a call ran as.

@@ -28,7 +28,13 @@
 // MCP clients look for. Check each tool call, such as against the token's
 // scopes, with [Server.AuthorizeTool].
 //
-// Test servers with the mcptest package.
+// A server may also offer [Skill]s, MCP Apps (resources with an App
+// method, see [AppMeta]), and a [ToolSearch] catalog. The make:mcp-*
+// commands write new servers and primitives, mcp:list lists the servers,
+// and [OAuth] makes the application the authorization server for them.
+//
+// Connect to other MCP servers with the client package, and test servers
+// with the mcptest package.
 package mcp
 
 import (
