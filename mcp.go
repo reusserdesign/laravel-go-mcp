@@ -138,6 +138,7 @@ func (s *Servers) Register(app *laravel.Registrar) error {
 	}
 
 	app.Commands(&Start{servers: s}, &Inspector{servers: s}, &List{servers: s})
+	app.Commands(makeCommands()...)
 	app.ViewFuncs(viewFuncs)
 	app.Bare(func(route *routing.Router, _ *config.Config) {
 		s.routes(route, cfg)
