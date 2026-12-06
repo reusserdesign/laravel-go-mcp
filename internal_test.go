@@ -101,11 +101,11 @@ func TestHeadersDecodeTheirBase64Form(t *testing.T) {
 		"get_weather":                     "get_weather",
 		"=?base64?SGVsbG8sIOS4lueVjA==?=": "Hello, 世界",
 	} {
-		if got, ok := decodeHeader(header); !ok || got != want {
+		if got, ok := DecodeHeaderValue(header); !ok || got != want {
 			t.Errorf("%s decoded to %q, %v", header, got, ok)
 		}
 	}
-	if _, ok := decodeHeader("=?base64?not base64?="); ok {
+	if _, ok := DecodeHeaderValue("=?base64?not base64?="); ok {
 		t.Error("malformed base64 decoded")
 	}
 }
@@ -126,17 +126,21 @@ func TestJSONComesFirstInAccept(t *testing.T) {
 
 func TestMirroredArgumentsCompareByType(t *testing.T) {
 	for _, match := range []struct {
+		kind   string
 		header string
 		value  any
 		want   bool
 	}{
-		{"us-west1", "us-west1", true},
-		{"42", float64(42), true},
-		{"42.0", float64(42), true},
-		{"false", false, true},
-		{"43", float64(42), false},
+		{"string", "us-west1", "us-west1", true},
+		{"integer", "42", float64(42), true},
+		{"number", "42.0", float64(42), true},
+		{"boolean", "false", false, true},
+		{"integer", "43", float64(42), false},
+		{"integer", "42", 42.5, false},
+		{"string", "=?base64?5Lit5paH?=", "中文", true},
 	} {
-		if got := headerMatches(match.header, match.value); got != match.want {
+		parameter := MirroredParameter{Name: "X", Type: match.kind}
+		if got := parameter.Matches(match.header, match.value); got != match.want {
 			t.Errorf("%q against %v gave %v", match.header, match.value, got)
 		}
 	}

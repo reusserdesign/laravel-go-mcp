@@ -41,6 +41,15 @@ func newApp(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
 	}, with...)
 }
 
+// appServing is an application serving only the given options, such as one
+// web server under test.
+func appServing(t testing.TB, options ...mcp.Option) *laraveltest.Client {
+	t.Helper()
+
+	return laraveltest.New(t, laravel.Options{Packages: []laravel.Package{mcp.New(options...)}},
+		laraveltest.Env(map[string]string{"APP_URL": "https://app.example.test", "APP_DEBUG": "false"}))
+}
+
 func weather() *mcp.Server {
 	return &mcp.Server{
 		Name:         "Weather Server",

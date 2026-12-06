@@ -2,17 +2,13 @@ package mcp
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json/jsontext"
 	"fmt"
 	"io"
-	"math"
 	"net/http"
 	"net/url"
 	"slices"
-	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"go.laravel.com/config"
 	"go.laravel.com/web"
@@ -230,48 +226,70 @@ func hostWithoutPort(host string) string {
 }
 
 // checkHeaders checks the headers a client mirrors from the body, so
-// intermediaries that route on them can't be misled.
+// intermediaries that route on them can't be misled. Legacy clients may leave
+// Mcp-Method and Mcp-Name out, but any they send must match.
 func (e endpoint) checkHeaders(in incoming, r *web.Request) *RPCError {
-	headerVersion := r.Header.Get("Mcp-Protocol-Version")
+	headerVersion := strings.Trim(r.Header.Get("Mcp-Protocol-Version"), " \t")
 
 	if !in.modern() {
 		if headerVersion != "" && !slices.Contains(LegacyProtocolVersions, headerVersion) && in.method != "initialize" {
+			if slices.Contains(ModernProtocolVersions, headerVersion) {
+				return invalidParams("Invalid params: the request [_meta] is missing the required [%s] member.", metaProtocolVersion)
+			}
 			return unsupportedVersion(headerVersion, LegacyProtocolVersions)
+		}
+		if err := headerMismatch(r, "Mcp-Method", in.method, false, false); err != nil {
+			return err
+		}
+		if name, ok := in.headerName(); ok {
+			return headerMismatch(r, "Mcp-Name", name, false, true)
 		}
 
 		return nil
 	}
 
-	bodyVersion := in.protocolVersion()
-	switch {
-	case headerVersion == "":
-		return mismatch("the MCP-Protocol-Version header is missing")
-	case headerVersion != bodyVersion:
-		return mismatch(fmt.Sprintf("MCP-Protocol-Version header value '%s' does not match body value '%s'", headerVersion, bodyVersion))
+	if err := headerMismatch(r, "Mcp-Protocol-Version", in.protocolVersion(), true, false); err != nil {
+		return err
 	}
-
-	switch method := r.Header.Get("Mcp-Method"); {
-	case method == "":
-		return mismatch("the Mcp-Method header is missing")
-	case method != in.method:
-		return mismatch(fmt.Sprintf("Mcp-Method header value '%s' does not match body value '%s'", method, in.method))
+	if err := headerMismatch(r, "Mcp-Method", in.method, true, false); err != nil {
+		return err
 	}
-
 	if name, ok := in.headerName(); ok {
-		sent := r.Header.Get("Mcp-Name")
-		header, valid := decodeHeader(sent)
-		switch {
-		case sent == "":
-			return mismatch("the Mcp-Name header is missing")
-		case !valid:
-			return mismatch("the Mcp-Name header is malformed")
-		case header != name:
-			return mismatch(fmt.Sprintf("Mcp-Name header value '%s' does not match body value '%s'", header, name))
+		if err := headerMismatch(r, "Mcp-Name", name, true, true); err != nil {
+			return err
 		}
 	}
 
 	if in.method == "tools/call" {
 		return e.checkArgumentHeaders(in, r)
+	}
+
+	return nil
+}
+
+// headerMismatch checks that the header carries the body's value. A
+// required header must be sent; an encoded header may use the =?base64?…?=
+// form.
+func headerMismatch(r *web.Request, header, body string, required, encoded bool) *RPCError {
+	sent := strings.Trim(r.Header.Get(header), " \t")
+	switch {
+	case sent == "" && required:
+		return mismatch(fmt.Sprintf("the %s header is missing", header))
+	case sent == "":
+		return nil
+	case !safeHeader(sent):
+		return mismatch(fmt.Sprintf("the %s header value contains invalid characters", header))
+	}
+
+	value, valid := sent, true
+	if encoded {
+		value, valid = DecodeHeaderValue(sent)
+	}
+	switch {
+	case !valid:
+		return mismatch(fmt.Sprintf("the %s header is malformed", header))
+	case value != body:
+		return mismatch(fmt.Sprintf("%s header value '%s' does not match body value '%s'", header, value, body))
 	}
 
 	return nil
@@ -284,23 +302,34 @@ func (e endpoint) checkArgumentHeaders(in incoming, r *web.Request) *RPCError {
 		return nil
 	}
 	arguments, _ := in.params["arguments"].(map[string]any)
+	parameters, err := MirroredParameters(toolSchema(tool).inputSchema())
+	if err != nil {
+		return internalError(err.Error())
+	}
 
-	for _, pair := range toolSchema(tool).headers() {
-		header, property := pair[0], pair[1]
-		value, present := arguments[property]
-		if !present || value == nil {
+	for _, parameter := range parameters {
+		header := parameter.Header()
+		sent := strings.Trim(r.Header.Get(header), " \t")
+		value, present := parameter.Value(arguments)
+		property := strings.Join(parameter.Path, ".")
+		switch {
+		case !present && sent == "":
 			continue
+		case !present:
+			return mismatch(fmt.Sprintf("the %s header is present but the request has no [%s] argument", header, property))
+		case sent == "":
+			return mismatch(fmt.Sprintf("the %s header is missing", header))
+		case !safeHeader(sent):
+			return mismatch(fmt.Sprintf("the %s header value contains invalid characters", header))
 		}
-		sent := r.Header.Get("Mcp-Param-" + header)
-		if sent == "" {
-			return mismatch(fmt.Sprintf("the Mcp-Param-%s header is missing", header))
+		if _, valid := DecodeHeaderValue(sent); !valid {
+			return mismatch(fmt.Sprintf("the %s header is malformed", header))
 		}
-		decoded, valid := decodeHeader(sent)
-		if !valid {
-			return mismatch(fmt.Sprintf("the Mcp-Param-%s header is malformed", header))
+		if _, ok := parameter.Stringify(value); !ok {
+			return mismatch(fmt.Sprintf("the [%s] argument is not a valid %s", property, parameter.Type))
 		}
-		if !headerMatches(decoded, value) {
-			return mismatch(fmt.Sprintf("Mcp-Param-%s header does not match the [%s] argument", header, property))
+		if !parameter.Matches(sent, value) {
+			return mismatch(fmt.Sprintf("%s header does not match the [%s] argument", header, property))
 		}
 	}
 
@@ -309,37 +338,6 @@ func (e endpoint) checkArgumentHeaders(in incoming, r *web.Request) *RPCError {
 
 func mismatch(detail string) *RPCError {
 	return &RPCError{Code: CodeHeaderMismatch, Message: "Header mismatch: " + detail}
-}
-
-// decodeHeader reads a header value, decoding the =?base64?…?= form clients
-// use for values that aren't plain ASCII. It reports false when the encoding
-// is broken.
-func decodeHeader(value string) (string, bool) {
-	rest, encoded := strings.CutPrefix(value, "=?base64?")
-	rest, closed := strings.CutSuffix(rest, "?=")
-	if !encoded || !closed {
-		return value, true
-	}
-	decoded, err := base64.StdEncoding.DecodeString(rest)
-	if err != nil || !utf8.Valid(decoded) {
-		return "", false
-	}
-
-	return string(decoded), true
-}
-
-func headerMatches(header string, value any) bool {
-	switch value := value.(type) {
-	case string:
-		return header == value
-	case bool:
-		return header == strconv.FormatBool(value)
-	case float64:
-		number, err := strconv.ParseFloat(header, 64)
-		return err == nil && math.Abs(number-value) < 1e-9
-	}
-
-	return false
 }
 
 // advertiseProtectedResource tells clients where to authenticate when an

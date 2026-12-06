@@ -224,18 +224,3 @@ func (s Schema) inputSchema() map[string]any {
 
 	return schema
 }
-
-// headers lists the arguments mirrored into Mcp-Param headers, as header
-// name and property name pairs.
-func (s Schema) headers() [][2]string {
-	properties, _ := object(s["properties"])
-	var headers [][2]string
-	for property, schema := range properties {
-		fields, _ := object(schema)
-		if header, ok := fields["x-mcp-header"].(string); ok {
-			headers = append(headers, [2]string{header, property})
-		}
-	}
-
-	return headers
-}
