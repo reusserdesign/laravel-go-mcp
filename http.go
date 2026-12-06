@@ -33,9 +33,16 @@ type readMessage struct{}
 func (readMessage) Handle(r *web.Request, next web.Next) *web.Response {
 	preferJSON(r.Header)
 
-	raw, err := io.ReadAll(r.Body)
-	if err != nil {
+	limit := r.Limits().Body
+	if limit <= 0 {
+		limit = 2 << 20
+	}
+	raw, err := io.ReadAll(io.LimitReader(r.Body, limit+1))
+	if err != nil && web.StatusOf(err) != http.StatusRequestEntityTooLarge {
 		return web.Fail(err)
+	}
+	if err != nil || int64(len(raw)) > limit {
+		return rpcResponse(http.StatusRequestEntityTooLarge, (&RPCError{Code: CodeInvalidRequest, Message: "Invalid Request: the request body is too large."}).response(nil))
 	}
 	if len(strings.TrimSpace(string(raw))) == 0 {
 		return rpcResponse(http.StatusBadRequest, (&RPCError{Code: CodeParseError, Message: "Parse error: the request has no body."}).response(nil))

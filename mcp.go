@@ -137,7 +137,7 @@ func (s *Servers) Register(app *laravel.Registrar) error {
 		return err
 	}
 
-	app.Commands(&Start{servers: s}, &Inspector{servers: s})
+	app.Commands(&Start{servers: s}, &Inspector{servers: s}, &List{servers: s})
 	app.ViewFuncs(viewFuncs)
 	app.Bare(func(route *routing.Router, _ *config.Config) {
 		s.routes(route, cfg)
@@ -169,7 +169,7 @@ func (s *Servers) routes(route *routing.Router, cfg Config) {
 	for _, w := range s.web {
 		e := endpoint{server: w.server, config: cfg}
 		middleware := append([]web.Middleware{advertiseProtectedResource{protected: protected}, readMessage{}}, w.middleware...)
-		route.Post(w.path, e.handle).Middleware(middleware...)
+		route.Post(w.path, e.handle).Middleware(middleware...).Name(routeName(w.path))
 
 		if protected {
 			route.Get(metadataPath+w.path, e.protectedResourceMetadata(w.path))
@@ -179,6 +179,22 @@ func (s *Servers) routes(route *routing.Router, cfg Config) {
 	if protected {
 		route.Get(metadataPath, endpoint{config: cfg}.protectedResourceMetadata("/"))
 	}
+}
+
+// routeName is the name of a web server's route: mcp.weather for
+// /mcp/weather, and mcp.ai.weather for /ai/weather.
+func routeName(path string) string {
+	var segments []string
+	for segment := range strings.SplitSeq(strings.Trim(path, "/"), "/") {
+		if segment = strings.Trim(segment, "{}?"); segment != "" {
+			segments = append(segments, segment)
+		}
+	}
+	if len(segments) == 0 || segments[0] != "mcp" {
+		segments = append([]string{"mcp"}, segments...)
+	}
+
+	return strings.Join(segments, ".")
 }
 
 // list reads a list separated by commas or spaces.
