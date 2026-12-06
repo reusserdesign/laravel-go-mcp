@@ -223,7 +223,7 @@ func (s *Server) callTool(ctx context.Context, in incoming, c call) (message, *R
 		return nil, invalidParams("Tool [%s] not found.", name)
 	}
 
-	return toolResult(s.invoke(tool, r), true), nil
+	return toolResult(ctx, s.invoke(tool, r), true), nil
 }
 
 // invoke authorizes a call of tool and runs it, turning an error into a
@@ -384,7 +384,7 @@ func (s *Server) getPrompt(ctx context.Context, in incoming, c call) (message, *
 
 	messages := make([]message, len(res.content))
 	for i, content := range res.content {
-		messages[i] = message{"role": content.Role(), "content": content.block()}
+		messages[i] = message{"role": content.Role(), "content": content.block(ctx)}
 	}
 
 	result := message{"description": prompt.Description(), "messages": messages}
@@ -572,11 +572,11 @@ func run(handle func(r *Request) (*Response, error), r *Request) (res *Response,
 
 // toolResult is a tool response as a tools/call result. Without mirror, it
 // leaves out the text that only repeats the structured content.
-func toolResult(res *Response, mirror bool) message {
+func toolResult(ctx context.Context, res *Response, mirror bool) message {
 	content := []message{}
 	for _, piece := range res.content {
 		if piece.kind != blobContent && (mirror || !piece.mirrorsStructured) {
-			content = append(content, piece.block())
+			content = append(content, piece.block(ctx))
 		}
 	}
 

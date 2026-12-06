@@ -113,9 +113,10 @@ type ResourceLink struct {
 	// Size is the size of the resource in bytes, when known.
 	Size        int64
 	Annotations Annotations
+	Icons       []Icon
 }
 
-func (l ResourceLink) block() message {
+func (l ResourceLink) block(ctx context.Context) message {
 	block := message{"type": "resource_link", "uri": l.URI, "name": l.Name}
 	if l.Title != "" {
 		block["title"] = l.Title
@@ -132,6 +133,9 @@ func (l ResourceLink) block() message {
 	if !l.Annotations.empty() {
 		block["annotations"] = l.Annotations.message()
 	}
+	if len(l.Icons) > 0 {
+		block["icons"] = icons(ctx, l.Icons)
+	}
 
 	return block
 }
@@ -144,6 +148,7 @@ const (
 	audioContent
 	blobContent
 	linkContent
+	embeddedContent
 )
 
 // Content is one piece of a response: text, an image, audio, binary data, or
@@ -156,6 +161,7 @@ type Content struct {
 	data        []byte
 	mimeType    string
 	link        ResourceLink
+	embedded    message
 	role        Role
 	annotations Annotations
 	meta        map[string]any
@@ -163,6 +169,7 @@ type Content struct {
 	mirrorsStructured bool
 }
 
+// TextContent is text.
 func TextContent(text string) Content {
 	return Content{kind: textContent, text: text}
 }
@@ -183,6 +190,7 @@ func BlobContent(data []byte) Content {
 	return Content{kind: blobContent, data: data}
 }
 
+// LinkContent is a link to a resource the client may read.
 func LinkContent(link ResourceLink) Content {
 	return Content{kind: linkContent, link: link}
 }
@@ -202,6 +210,8 @@ func (c Content) WithMimeType(mimeType string) Content {
 	return c
 }
 
+// WithAnnotations sets the content's annotations: its audience, priority,
+// and when it last changed.
 func (c Content) WithAnnotations(annotations Annotations) Content {
 	c.annotations = annotations
 
@@ -224,6 +234,8 @@ func (c Content) Text() string {
 	return c.text
 }
 
+// Role is who the content is meant for: the user unless it's marked as the
+// assistant's.
 func (c Content) Role() Role {
 	if c.role == "" {
 		return RoleUser
@@ -233,7 +245,7 @@ func (c Content) Role() Role {
 }
 
 // block is the content block a tool result or prompt message carries.
-func (c Content) block() message {
+func (c Content) block(ctx context.Context) message {
 	var block message
 	switch c.kind {
 	case textContent:
@@ -249,7 +261,9 @@ func (c Content) block() message {
 			"blob":     base64.StdEncoding.EncodeToString(c.data),
 		}}
 	case linkContent:
-		block = c.link.block()
+		block = c.link.block(ctx)
+	case embeddedContent:
+		block = message{"type": "resource", "resource": c.embedded}
 	}
 
 	if !c.annotations.empty() {
@@ -272,6 +286,9 @@ func (c Content) resourceContents(uri, mimeType string) message {
 		contents = message{"uri": uri, "mimeType": orDefault(c.mimeType, mimeType), "blob": base64.StdEncoding.EncodeToString(c.data)}
 	case linkContent:
 		contents = message{"uri": uri, "mimeType": mimeType, "text": c.link.URI}
+	case embeddedContent:
+		contents = maps.Clone(c.embedded)
+		contents["uri"] = uri
 	}
 
 	if len(c.meta) > 0 {

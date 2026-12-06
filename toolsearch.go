@@ -182,9 +182,9 @@ func (s *ToolSearch) execute(r *Request, calls []map[string]any) message {
 		case !offered(tool, inner):
 			result = failedToolResult(fmt.Sprintf("Tool [%s] is not available.", name))
 		case r.server != nil:
-			result = toolResult(r.server.invoke(tool, inner), false)
+			result = toolResult(r, r.server.invoke(tool, inner), false)
 		default:
-			result = toolResult((&Server{}).invoke(tool, inner), false)
+			result = toolResult(r, (&Server{}).invoke(tool, inner), false)
 		}
 
 		entry := maps.Clone(result)
