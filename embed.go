@@ -50,8 +50,8 @@ func LinkTo(ctx context.Context, resource Resource) (*Response, error) {
 
 // Embed reads resource and embeds its contents in a tool's result or a
 // prompt's messages, so the client gets them without another request. For a
-// resource template, arguments fill in its variables; other resources take
-// none. The resource must answer with exactly one piece of content. When it
+// resource template, arguments fill in every variable, percent-encoded;
+// other resources take none. The resource must answer with exactly one piece of content. When it
 // answers with an [Error], so does Embed.
 //
 //	return mcp.Embed(r, CityResource{}, map[string]string{"city": "Paris"})
@@ -60,7 +60,14 @@ func Embed(r *Request, resource Resource, arguments map[string]string) (*Respons
 	template, templated := resourceTemplate(resource)
 	switch {
 	case templated:
-		uri = template.Expand(arguments)
+		encoded := map[string]string{}
+		for _, name := range template.Variables() {
+			if arguments[name] == "" {
+				return nil, fmt.Errorf("mcp: missing a value for the [%s] variable of URI template [%s]", name, template)
+			}
+			encoded[name] = rawURLEncode(arguments[name])
+		}
+		uri = template.Expand(encoded)
 	case len(arguments) > 0:
 		return nil, errors.New("mcp: only resource templates accept arguments when embedded")
 	}

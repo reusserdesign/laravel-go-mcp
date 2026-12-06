@@ -198,3 +198,16 @@ func TestHTMLIsReadFromTheResourcesDirectory(t *testing.T) {
 		t.Error("a missing file was read")
 	}
 }
+
+func TestEmbeddedTemplatesNeedEveryVariable(t *testing.T) {
+	r := mcp.NewRequest(newApp(t).Context(), nil)
+
+	if _, err := mcp.Embed(r, CityResource{}, nil); err == nil || !strings.Contains(err.Error(), "missing a value for the [city] variable") {
+		t.Errorf("got %v", err)
+	}
+	res, err := mcp.Embed(r, CityResource{}, map[string]string{"city": "san josé"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	equal(t, res.Content()[0].Text(), "")
+}
