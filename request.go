@@ -27,6 +27,8 @@ type Request struct {
 	meta      map[string]any
 	http      *web.Request
 	notify    func(message) error
+	// app is the settings of the app resource being read.
+	app AppMeta
 }
 
 // NewRequest returns a request with the given arguments, as a test or another

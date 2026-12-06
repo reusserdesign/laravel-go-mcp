@@ -31,9 +31,10 @@ import (
 //
 //	Name() string                // Defaults to the kebab-cased type name without a Resource suffix.
 //	Title() string               // Defaults to the type name's words.
-//	URI() string                 // Defaults to file://resources/{name}.
+//	URI() string                 // Defaults to file://resources/{name}, or ui://resources/{name} for an app.
 //	URITemplate() string         // Makes the resource a resource template.
-//	MimeType() string            // Defaults to text/plain.
+//	MimeType() string            // Defaults to text/plain, or text/html;profile=mcp-app for an app.
+//	App() mcp.AppMeta            // Makes the resource an MCP App. See [AppMeta].
 //	Annotations() mcp.Annotations
 //	Size() int64                 // The size of the contents in bytes, if known.
 //	Icons() []mcp.Icon
@@ -69,6 +70,10 @@ func resourceURI(resource Resource) string {
 		return located.URI()
 	}
 
+	if _, isApp := appMeta(resource); isApp {
+		return "ui://resources/" + resourceName(resource)
+	}
+
 	return "file://resources/" + resourceName(resource)
 }
 
@@ -87,6 +92,10 @@ func resourceTemplate(resource Resource) (URITemplate, bool) {
 func resourceMimeType(resource Resource) string {
 	if typed, ok := resource.(interface{ MimeType() string }); ok {
 		return typed.MimeType()
+	}
+
+	if _, isApp := appMeta(resource); isApp {
+		return AppMimeType
 	}
 
 	return "text/plain"
@@ -121,6 +130,10 @@ func resourceDefinition(ctx context.Context, resource Resource) message {
 		definition["size"] = sized.Size()
 	}
 	addPresentation(ctx, definition, resource)
+	if app, ok := appMeta(resource); ok {
+		meta, _ := definition["_meta"].(map[string]any)
+		definition["_meta"] = withEntry(meta, "ui", app.message(ctx))
+	}
 
 	return definition
 }

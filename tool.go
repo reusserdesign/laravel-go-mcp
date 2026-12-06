@@ -39,6 +39,7 @@ import "context"
 //	Annotations() mcp.ToolAnnotations
 //	Icons() []mcp.Icon
 //	Meta() map[string]any            // _meta to advertise with the tool.
+//	RendersApp() mcp.AppLink         // The app resource that shows the tool's results.
 //	ShouldRegister(r *mcp.Request) bool // Whether to offer the tool to this caller.
 //
 // An error from Handle becomes a result with isError set, so the model sees
@@ -147,6 +148,10 @@ func toolDefinition(ctx context.Context, tool Tool) message {
 		definition["outputSchema"] = output.OutputSchema()
 	}
 	addPresentation(ctx, definition, tool)
+	if linked, ok := tool.(interface{ RendersApp() AppLink }); ok {
+		meta, _ := definition["_meta"].(map[string]any)
+		definition["_meta"] = withEntry(meta, "ui", linked.RendersApp().message())
+	}
 
 	return definition
 }

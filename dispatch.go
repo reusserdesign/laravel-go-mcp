@@ -277,6 +277,8 @@ func (s *Server) readResource(ctx context.Context, in incoming, c call) (message
 	for name, value := range variables {
 		r.arguments[name] = value
 	}
+	app, isApp := appMeta(resource)
+	r.app = app
 
 	res, handleErr := run(resource.Handle, r)
 	if handleErr != nil {
@@ -290,6 +292,10 @@ func (s *Server) readResource(ctx context.Context, in incoming, c call) (message
 	contents := make([]message, len(res.content))
 	for i, content := range res.content {
 		contents[i] = content.resourceContents(uri, mimeType)
+		if isApp {
+			meta, _ := contents[i]["_meta"].(map[string]any)
+			contents[i]["_meta"] = withEntry(meta, "ui", app.message(ctx))
+		}
 	}
 
 	result := message{"contents": contents}

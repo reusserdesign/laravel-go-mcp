@@ -200,6 +200,9 @@ func (s *Server) extensions() map[string]any {
 	if extensions == nil {
 		extensions = map[string]any{}
 	}
+	if _, ok := extensions[AppExtension]; !ok && s.hasApps() {
+		extensions[AppExtension] = message{}
+	}
 	if _, ok := extensions[SkillExtension]; !ok && len(s.Skills) > 0 {
 		extensions[SkillExtension] = message{}
 	}
