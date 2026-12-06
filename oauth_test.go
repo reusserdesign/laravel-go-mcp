@@ -156,3 +156,17 @@ func TestConsentPagesCantBeFramed(t *testing.T) {
 	equal(t, res.Header.Get("X-Frame-Options"), "DENY")
 	equal(t, res.Header.Get("Content-Security-Policy"), "frame-ancestors 'none'")
 }
+
+func TestTheResourceMetadataURLMayBeResolved(t *testing.T) {
+	client := appServing(t,
+		mcp.Web("/mcp/private", weather(), web.MiddlewareFunc(func(*web.Request, web.Next) *web.Response {
+			return web.Text("Unauthenticated.").WithStatus(401)
+		})),
+		mcp.Configure(func(cfg *mcp.Config) {
+			cfg.ResourceMetadataURL = func(r *web.Request) string { return "https://id.example.test/meta" + r.URL.Path }
+		}),
+	)
+
+	post(t, client, "/mcp/private", "tools/list", "", nil).
+		AssertHeader("WWW-Authenticate", `Bearer realm="mcp", resource_metadata="https://id.example.test/meta/mcp/private"`)
+}

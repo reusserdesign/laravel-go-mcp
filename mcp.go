@@ -63,6 +63,10 @@ type Config struct {
 	AuthorizationServers []string
 	// Scopes are the scopes the protected resource metadata advertises.
 	Scopes []string
+	// ResourceMetadataURL, when set, is the protected resource metadata URL
+	// a 401 points clients to, such as one on another host. Returning ""
+	// falls back to the package's own.
+	ResourceMetadataURL func(r *web.Request) string
 }
 
 // Servers are the MCP servers an application serves: web servers answer POST
@@ -175,7 +179,7 @@ func (s *Servers) routes(route *routing.Router, cfg Config) {
 	for _, w := range s.web {
 		paths = append(paths, w.path)
 		e := endpoint{server: w.server, config: cfg, oauth: s.oauth}
-		middleware := append([]web.Middleware{advertiseProtectedResource{protected: protected, scopes: cfg.Scopes}, readMessage{}}, w.middleware...)
+		middleware := append([]web.Middleware{advertiseProtectedResource{protected: protected, scopes: cfg.Scopes, resolve: cfg.ResourceMetadataURL}, readMessage{}}, w.middleware...)
 		route.Post(w.path, e.handle).Middleware(middleware...).Name(routeName(w.path))
 
 		if protected {

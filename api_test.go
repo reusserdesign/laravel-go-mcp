@@ -131,3 +131,29 @@ func TestResponsesCarryTheirContent(t *testing.T) {
 func jsonRoundTrip(encoded []byte, into any) error {
 	return json.Unmarshal(encoded, into)
 }
+
+type badAnnotationsResource struct{ annotations mcp.Annotations }
+
+func (badAnnotationsResource) Description() string { return "Badly annotated." }
+func (r badAnnotationsResource) Annotations() mcp.Annotations {
+	return r.annotations
+}
+func (badAnnotationsResource) Handle(*mcp.Request) (*mcp.Response, error) {
+	return mcp.Text(""), nil
+}
+
+func TestServersRefuseAnnotationsOutOfRange(t *testing.T) {
+	for _, annotations := range []mcp.Annotations{
+		{Priority: new(1.5)},
+		{LastModified: "yesterday"},
+		{Audience: []mcp.Role{"robot"}},
+	} {
+		if err := (&mcp.Server{Name: "x", Resources: []mcp.Resource{badAnnotationsResource{annotations}}}).Check(); err == nil {
+			t.Errorf("%+v was accepted", annotations)
+		}
+	}
+	good := mcp.Annotations{Priority: new(0.5), LastModified: "2026-01-12T15:00:58Z", Audience: []mcp.Role{mcp.RoleUser}}
+	if err := (&mcp.Server{Name: "x", Resources: []mcp.Resource{badAnnotationsResource{good}}}).Check(); err != nil {
+		t.Error(err)
+	}
+}

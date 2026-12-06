@@ -111,6 +111,11 @@ func (s *Server) Check() error {
 	}
 
 	for _, resource := range s.Resources {
+		if annotated, ok := resource.(interface{ Annotations() Annotations }); ok {
+			if err := annotated.Annotations().check(); err != nil {
+				problems = append(problems, fmt.Errorf("the MCP server %q: the resource %q: %w", s.Name, resourceName(resource), err))
+			}
+		}
 		if templated, ok := resource.(interface{ URITemplate() string }); ok {
 			if _, err := ParseURITemplate(templated.URITemplate()); err != nil {
 				problems = append(problems, fmt.Errorf("the MCP server %q: %w", s.Name, err))

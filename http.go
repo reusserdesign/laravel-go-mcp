@@ -355,6 +355,7 @@ func mismatch(detail string) *RPCError {
 type advertiseProtectedResource struct {
 	protected bool
 	scopes    []string
+	resolve   func(r *web.Request) string
 }
 
 func (m advertiseProtectedResource) Handle(r *web.Request, next web.Next) *web.Response {
@@ -364,8 +365,15 @@ func (m advertiseProtectedResource) Handle(r *web.Request, next web.Next) *web.R
 	}
 
 	challenge := `Bearer realm="mcp"`
-	if m.protected {
-		challenge = fmt.Sprintf(`Bearer realm="mcp", resource_metadata="%s"`, appURL(r, metadataPath+r.URL.Path))
+	metadata := ""
+	if m.resolve != nil {
+		metadata = m.resolve(r)
+	}
+	if metadata == "" && m.protected {
+		metadata = appURL(r, metadataPath+r.URL.Path)
+	}
+	if metadata != "" {
+		challenge = fmt.Sprintf(`Bearer realm="mcp", resource_metadata="%s"`, metadata)
 		if len(m.scopes) > 0 {
 			challenge += fmt.Sprintf(`, scope="%s"`, strings.Join(m.scopes, " "))
 		}

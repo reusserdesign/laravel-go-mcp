@@ -3,8 +3,10 @@ package mcp
 import (
 	"context"
 	"encoding/base64"
+	"fmt"
 	"maps"
 	"strings"
+	"time"
 
 	"go.laravel.com/config"
 )
@@ -25,6 +27,28 @@ type Annotations struct {
 	Priority *float64
 	// LastModified is an ISO 8601 timestamp, such as 2025-01-12T15:00:58Z.
 	LastModified string
+}
+
+// check reports a priority outside 0 to 1, or a LastModified that isn't an
+// ISO 8601 timestamp.
+func (a Annotations) check() error {
+	if a.Priority != nil && (*a.Priority < 0 || *a.Priority > 1) {
+		return fmt.Errorf("priority must be between 0.0 and 1.0, got %v", *a.Priority)
+	}
+	if a.LastModified != "" {
+		if _, err := time.Parse(time.RFC3339, a.LastModified); err != nil {
+			if _, err := time.Parse(time.DateOnly, a.LastModified); err != nil {
+				return fmt.Errorf("LastModified must be a valid ISO 8601 timestamp, got %q", a.LastModified)
+			}
+		}
+	}
+	for _, role := range a.Audience {
+		if role != RoleUser && role != RoleAssistant {
+			return fmt.Errorf("the audience must be user or assistant, got %q", role)
+		}
+	}
+
+	return nil
 }
 
 func (a Annotations) empty() bool {
