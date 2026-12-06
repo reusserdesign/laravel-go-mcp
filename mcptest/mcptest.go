@@ -146,6 +146,23 @@ func (c *Client) Resources() *List {
 	return &List{t: c.t, items: c.list("resources/list", "resources"), key: "uri"}
 }
 
+// Skills lists every skill the server offers this caller, by URI.
+func (c *Client) Skills() *List {
+	c.t.Helper()
+
+	return &List{t: c.t, items: c.list("skills/list", "skills"), key: "uri"}
+}
+
+// Skill gets a skill by the URI of its SKILL.md.
+func (c *Client) Skill(uri string) *Response {
+	c.t.Helper()
+
+	res := c.Request("skills/get", map[string]any{"uri": uri})
+	res.definition = c.Resources().Get(uri)
+
+	return res
+}
+
 // Request sends any request, such as completion/complete. The request
 // carries the stateless _meta, and a progress token so tools report
 // progress.

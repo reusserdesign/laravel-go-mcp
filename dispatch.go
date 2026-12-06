@@ -146,6 +146,14 @@ func (s *Server) answer(ctx context.Context, in incoming, c call) (message, *RPC
 			return nil, &RPCError{Code: CodeMethodNotFound, Message: "Server does not support completions capability."}
 		}
 		return s.complete(ctx, in, c)
+	case "skills/list", "skills/get":
+		if len(s.Skills) == 0 {
+			break
+		}
+		if in.method == "skills/list" {
+			return s.listSkills(ctx, in, c)
+		}
+		return s.getSkill(ctx, in, c)
 	case "subscriptions/listen":
 		return s.listen(in, c), nil
 	}
@@ -242,6 +250,10 @@ func (s *Server) listResources(ctx context.Context, in incoming, c call, templat
 	key := "resources"
 	if templates {
 		key = "resourceTemplates"
+	} else {
+		for _, skill := range s.skills(ctx, r) {
+			resources = append(resources, skill.resourceDefinition("SKILL.md"))
+		}
 	}
 
 	return s.paginate(in, key, resources)
@@ -257,7 +269,10 @@ func (s *Server) readResource(ctx context.Context, in incoming, c call) (message
 
 	resource, variables, found := s.resourceAt(uri, r)
 	if !found {
-		return nil, invalidParams("Resource [%s] not found.", uri)
+		if skill, file, ok := s.skillFileAt(ctx, uri, r); ok {
+			return readSkillFile(skill, file, uri)
+		}
+		return nil, &RPCError{Code: CodeInvalidParams, Message: fmt.Sprintf("Resource [%s] not found.", uri), Data: message{"uri": uri}}
 	}
 	for name, value := range variables {
 		r.arguments[name] = value

@@ -44,6 +44,9 @@ type Server struct {
 	Tools     []Tool
 	Resources []Resource
 	Prompts   []Prompt
+	// Skills are instructions and files agents load when a task calls for
+	// them, listed with skills/list and read as skill:// resources.
+	Skills []Skill
 
 	// PageSize is how many tools, resources, prompts, or skills one page of a
 	// listing holds when the client doesn't ask for a size with per_page. It
@@ -196,6 +199,9 @@ func (s *Server) extensions() map[string]any {
 	extensions := maps.Clone(s.Extensions)
 	if extensions == nil {
 		extensions = map[string]any{}
+	}
+	if _, ok := extensions[SkillExtension]; !ok && len(s.Skills) > 0 {
+		extensions[SkillExtension] = message{}
 	}
 
 	return extensions
