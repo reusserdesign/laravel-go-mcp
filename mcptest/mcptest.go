@@ -203,7 +203,7 @@ func (c *Client) Request(method string, params map[string]any) *Response {
 		return nil
 	})
 
-	res := &Response{t: c.t, notifications: notifications}
+	res := &Response{t: c.t, ctx: c.ctx, notifications: notifications}
 	if err := json.Unmarshal(answer, &res.message); err != nil {
 		c.t.Fatalf("mcptest: decoding the answer to %s: %v", method, err)
 	}
@@ -244,6 +244,7 @@ func orEmpty(arguments any) any {
 // Assertions report failures on the test and return the response.
 type Response struct {
 	t             testing.TB
+	ctx           context.Context
 	message       map[string]any
 	notifications []map[string]any
 	definition    map[string]any

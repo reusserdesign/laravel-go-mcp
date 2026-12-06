@@ -77,6 +77,16 @@ func resourceURI(resource Resource) string {
 	return "file://resources/" + resourceName(resource)
 }
 
+// ResourceURI is the URI resource is read at, or its URI template as
+// written for a resource template.
+func ResourceURI(resource Resource) string {
+	if template, templated := resourceTemplate(resource); templated {
+		return template.String()
+	}
+
+	return resourceURI(resource)
+}
+
 // resourceTemplate is the resource's URI template, if it's a resource
 // template. Server.Check has already parsed it.
 func resourceTemplate(resource Resource) (URITemplate, bool) {
