@@ -270,6 +270,15 @@ The official `github.com/modelcontextprotocol/go-sdk` (v1.7+) supports `2026-07-
 
 The server package uses only the framework and the standard library, as does the client.
 
+## Compatibility
+
+CI tests the server and the client against the official MCP implementations, from a nested `interop/` module, so the main module still depends on neither.
+
+- **Official Go SDK** (`github.com/modelcontextprotocol/go-sdk` v1.9.0), 260 cases. The SDK client calls this server over Streamable HTTP, stdio pipes and a stdio subprocess, at `2026-07-28` down to `2025-03-26`: tools with every content type, structured output and errors, `Mcp-Param-*` headers, resources, templates, prompts, completions, progress, pagination, skills, and OAuth with PKCE and dynamic registration. This client calls the SDK server, stateless and stateful over HTTP and over stdio, with the same matrix and OAuth discovery. 25 cases are skipped because the client has no API for completions, progress or skills, as in laravel/mcp.
+- **Official conformance suite** (`@modelcontextprotocol/conformance` 0.2.0-alpha.11). The server passes 139 of 181 checks at `2026-07-28` and 58 of 67 at `2025-11-25`. The client passes 446 of 471 checks. Every failure is a feature this package doesn't implement, such as multi round-trip requests, tasks, sampling, elicitation, logging, subscriptions and DPoP. `interop/conformance/` lists each one with its reason, and CI fails on any other.
+
+Run them with `cd interop && go test -race ./...` and `interop/conformance/run.sh` (needs Node.js).
+
 ## Compared with laravel/mcp
 
 Every feature of laravel/mcp v1 is here:
