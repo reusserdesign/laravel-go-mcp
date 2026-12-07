@@ -8,6 +8,14 @@ updates:
       go:
         update-types: [minor, patch]
 
+  - package-ecosystem: gomod
+    directory: /interop
+    schedule:
+      interval: weekly
+    groups:
+      interop:
+        update-types: [minor, patch]
+
   - package-ecosystem: github-actions
     directory: /
     schedule:
