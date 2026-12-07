@@ -194,17 +194,26 @@ func (in incoming) headerName() (string, bool) {
 
 // checkModern checks a stateless request's version and capabilities.
 func (in incoming) checkModern() *RPCError {
-	meta := in.meta()
+	if err := in.checkModernMeta(); err != nil {
+		return err
+	}
+	if version := in.protocolVersion(); !slices.Contains(ModernProtocolVersions, version) {
+		return unsupportedVersion(version, ModernProtocolVersions)
+	}
 
-	version, ok := meta[metaProtocolVersion].(string)
-	if !ok {
+	return nil
+}
+
+// checkModernMeta checks that a stateless request's _meta has the version
+// and the client's capabilities, which a request missing them is invalid
+// without, whatever its headers say.
+func (in incoming) checkModernMeta() *RPCError {
+	meta := in.meta()
+	if _, ok := meta[metaProtocolVersion].(string); !ok {
 		return invalidParams("Invalid params: the request [_meta] is missing the required [%s] member.", metaProtocolVersion)
 	}
 	if _, ok := meta[metaClientCapabilities].(map[string]any); !ok {
 		return invalidParams("Invalid params: the request [_meta] is missing the required [%s] member.", metaClientCapabilities)
-	}
-	if !slices.Contains(ModernProtocolVersions, version) {
-		return unsupportedVersion(version, ModernProtocolVersions)
 	}
 
 	return nil

@@ -256,6 +256,9 @@ func (e endpoint) checkHeaders(in incoming, r *web.Request) *RPCError {
 		return nil
 	}
 
+	if err := in.checkModernMeta(); err != nil {
+		return err
+	}
 	if err := headerMismatch(r, "Mcp-Protocol-Version", in.protocolVersion(), true, false); err != nil {
 		return err
 	}

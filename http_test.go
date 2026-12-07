@@ -69,6 +69,21 @@ func TestStatelessRequestsMustMirrorTheirHeaders(t *testing.T) {
 		AssertJSONPath("error.message", "Header mismatch: the Mcp-Name header is malformed")
 }
 
+func TestStatelessRequestsMissingTheirVersionAreInvalidWhateverTheirHeaders(t *testing.T) {
+	client := newApp(t)
+	request := map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": map[string]any{
+		"_meta": map[string]any{"io.modelcontextprotocol/clientCapabilities": map[string]any{}},
+	}}
+
+	client.
+		WithHeader("Mcp-Protocol-Version", version).
+		WithHeader("Mcp-Method", "tools/list").
+		PostBody("/mcp/weather", "application/json", body(t, request)).
+		AssertBadRequest().
+		AssertJSONPath("error.code", -32602).
+		AssertJSONPath("error.message", "Invalid params: the request [_meta] is missing the required [io.modelcontextprotocol/protocolVersion] member.")
+}
+
 func TestMirroredArgumentsMustMatchTheirHeaders(t *testing.T) {
 	client := newApp(t)
 	params := map[string]any{"name": "regional-alerts", "arguments": map[string]any{"region": "us-west1"}}
