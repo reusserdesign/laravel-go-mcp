@@ -1,0 +1,26 @@
+# Scenarios of the official MCP conformance suite that laravel-go-mcp is
+# expected to fail at protocol 2025-11-25, because it doesn't implement
+# the feature they test. A scenario that starts passing fails the run until
+# it's removed from here.
+
+server:
+  # Legacy (2025-11-25) features the stateless server doesn't have: logging,
+  # sampling, elicitation and resource subscriptions, which all need a
+  # server-to-client channel.
+  - logging-set-level
+  - tools-call-with-logging
+  - tools-call-sampling
+  - tools-call-elicitation
+  - elicitation-sep1034-defaults
+  - elicitation-sep1330-enums
+  - resources-subscribe
+  - resources-unsubscribe
+
+  # Warning only: legacy clients are served without sessions, which the spec
+  # allows, so there's no Mcp-Session-Id for the multiple-streams test.
+  - server-sse-multiple-streams
+
+  # Every result carries resultType and _meta.serverInfo, for every protocol
+  # version, as in laravel/mcp. The spec's Result allows them and the
+  # suite's wire schema check passes, but the ping scenario wants exactly {}.
+  - ping

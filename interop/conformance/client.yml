@@ -1,0 +1,32 @@
+# Scenarios of the official MCP conformance suite that laravel-go-mcp is
+# expected to fail as a client, because it doesn't implement
+# the feature they test. A scenario that starts passing fails the run until
+# it's removed from here.
+
+client:
+  # The client doesn't answer elicitation or multi round-trip requests.
+  - elicitation-sep1034-client-defaults
+  - sep-2322-client-request-state
+
+  # The client doesn't resume a closed SSE stream with GET (SEP-1699).
+  - sse-retry
+
+  # The client speaks 2025-06-18 and later, so it doesn't fall back to the
+  # 2025-03-26 default endpoints when there's no metadata.
+  - auth/2025-03-26-oauth-endpoint-fallback
+
+  # Warnings only, by design. The client refuses client ID metadata
+  # documents on reserved names such as conformance-test.local, so it
+  # registers dynamically instead; it asks for mcp:use when the server names
+  # no scope, as laravel/mcp does; and the suite's version-retry probe
+  # doesn't reject the client's first choice.
+  - auth/basic-cimd
+  - auth/scope-omitted-when-undefined
+  - request-metadata
+
+  # OAuth extensions the client doesn't implement.
+  - auth/client-credentials-jwt
+  - auth/enterprise-managed-authorization
+  - auth/dpop
+  - auth/dpop-nonce
+  - auth/wif-jwt-bearer
