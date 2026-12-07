@@ -30,3 +30,23 @@ jobs:
           go-version-file: go.mod
       - name: Test
         run: go test -race ./...
+
+  interop:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: interop/go.mod
+          cache-dependency-path: interop/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Vet
+        working-directory: interop
+        run: go vet ./...
+      - name: Test against the official MCP Go SDK
+        working-directory: interop
+        run: go test -race ./...
+      - name: Official MCP conformance suite
+        run: interop/conformance/run.sh
