@@ -1,7 +1,9 @@
 package mcp_test
 
 import (
+	"bytes"
 	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
@@ -201,6 +203,19 @@ func TestForeignOriginsAreRefused(t *testing.T) {
 	client.WithHeader("Origin", "https://app.example.test").
 		PostBody("/mcp/weather", "application/json", ping).
 		AssertOK()
+}
+
+func TestRebindingOriginsAreRefusedEvenWhenTheyMatchTheHost(t *testing.T) {
+	client := newApp(t)
+	ping := body(t, map[string]any{"jsonrpc": "2.0", "id": 1, "method": "ping"})
+
+	// A page on evil.example.com, whose name now resolves to this server,
+	// sends its own host and origin.
+	rebound := httptest.NewRequest(http.MethodPost, "http://evil.example.com/mcp/weather", bytes.NewReader(ping))
+	rebound.Header.Set("Content-Type", "application/json")
+	rebound.Header.Set("Origin", "http://evil.example.com")
+
+	client.Do(rebound).AssertForbidden()
 }
 
 func TestAllowedOriginsAreConfigurable(t *testing.T) {

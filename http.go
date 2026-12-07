@@ -198,7 +198,9 @@ func rpcResponse(status int, answer message) *web.Response {
 }
 
 // checkOrigin refuses requests from web pages on other origins, which DNS
-// rebinding could otherwise aim at a local server.
+// rebinding could otherwise aim at a local server. The Host header doesn't
+// count: a rebound page's requests carry its own host there, matching its
+// origin.
 func (e endpoint) checkOrigin(r *web.Request) *web.Response {
 	origin := r.Header.Get("Origin")
 	if origin == "" {
@@ -211,12 +213,7 @@ func (e endpoint) checkOrigin(r *web.Request) *web.Response {
 		}
 	}
 	if parsed, err := url.Parse(origin); err == nil && parsed.Hostname() != "" {
-		host := parsed.Hostname()
-		appHost := ""
-		if app, err := url.Parse(config.From(r).App.URL); err == nil {
-			appHost = app.Hostname()
-		}
-		if host == hostWithoutPort(r.Host) || host == appHost {
+		if app, err := url.Parse(config.From(r).App.URL); err == nil && strings.EqualFold(parsed.Hostname(), app.Hostname()) {
 			return nil
 		}
 	}
@@ -225,12 +222,6 @@ func (e endpoint) checkOrigin(r *web.Request) *web.Response {
 		Code:    CodeInvalidRequest,
 		Message: fmt.Sprintf("Forbidden: the origin [%s] isn't allowed.", origin),
 	}).response(nil))
-}
-
-func hostWithoutPort(host string) string {
-	name, _, _ := strings.Cut(host, ":")
-
-	return name
 }
 
 // checkHeaders checks the headers a client mirrors from the body, so
