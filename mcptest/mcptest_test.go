@@ -2,6 +2,7 @@ package mcptest_test
 
 import (
 	"fmt"
+	"strconv"
 	"testing"
 
 	laravel "go.laravel.com"
@@ -28,6 +29,18 @@ func (r *recorder) Error(args ...any) { r.failures = append(r.failures, fmt.Spri
 type user struct {
 	ID   int64
 	Name string
+}
+
+func (u user) AuthIdentifier() string {
+	return strconv.FormatInt(u.ID, 10)
+}
+
+func (u user) AuthPassword() string {
+	return ""
+}
+
+func (u user) AuthRememberToken() string {
+	return ""
 }
 
 type forecastTool struct{}

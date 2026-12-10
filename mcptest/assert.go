@@ -171,7 +171,7 @@ func (r *Response) AssertGuest() *Response {
 }
 
 // AssertAuthenticatedAs asserts that the call ran as user.
-func (r *Response) AssertAuthenticatedAs[U any](user *U) *Response {
+func (r *Response) AssertAuthenticatedAs[U auth.Authenticatable](user *U) *Response {
 	r.t.Helper()
 
 	actual := auth.ID(r.ctx)

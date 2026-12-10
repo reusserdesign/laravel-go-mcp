@@ -20,7 +20,7 @@ It is a port of [`laravel/mcp`](https://github.com/laravel/mcp) v1: servers, too
 go get github.com/reusserdesign/laravel-go-mcp
 ```
 
-It needs `go.laravel.com` v0.2.0 and Go 1.27. It adds no other dependencies.
+It needs `go.laravel.com` v0.3.0 and Go 1.27. It adds no other dependencies.
 
 ## Define a server
 
