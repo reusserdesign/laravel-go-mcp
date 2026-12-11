@@ -280,7 +280,7 @@ func (r *Response) StructuredContent() any {
 }
 
 // Text is every piece of text: tool content, prompt messages, resource
-// contents, and error messages, one per line.
+// contents, the text of embedded resources, and error messages, one per line.
 func (r *Response) Text() string {
 	result := r.Result()
 	var texts []string
@@ -298,6 +298,9 @@ func (r *Response) Text() string {
 	}
 	for _, block := range blocks {
 		if fields, ok := block.(map[string]any); ok {
+			if embedded, ok := fields["resource"].(map[string]any); ok {
+				fields = embedded
+			}
 			if text, ok := fields["text"].(string); ok {
 				texts = append(texts, text)
 			}
