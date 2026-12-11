@@ -110,6 +110,24 @@ func TestLegacyClientsHeadersMustMatchWhenSent(t *testing.T) {
 		AssertJSONPath("error.message", "Header mismatch: Mcp-Method header value 'tools/call' does not match body value 'tools/list'")
 
 	client.PostBody("/mcp/weather", "application/json", body(t, request)).AssertOK()
+
+	call := map[string]any{"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": map[string]any{
+		"name": "current-weather", "arguments": map[string]any{"location": "Paris"},
+	}}
+
+	client.WithHeader("Mcp-Protocol-Version", "2025-11-25").
+		WithHeader("Mcp-Method", "tools/call").
+		WithHeader("Mcp-Name", "get-forecast").
+		PostBody("/mcp/weather", "application/json", body(t, call)).
+		AssertBadRequest().
+		AssertJSONPath("error.code", -32020).
+		AssertJSONPath("error.message", "Header mismatch: Mcp-Name header value 'get-forecast' does not match body value 'current-weather'")
+
+	client.WithHeader("Mcp-Method", "tools/call").
+		WithHeader("Mcp-Name", "current-weather").
+		PostBody("/mcp/weather", "application/json", body(t, call)).
+		AssertOK().
+		AssertJSONPath("result.content.0.text", "The weather in Paris is 72°F and sunny.")
 }
 
 func TestALegacyRequestWithTheModernVersionHeaderLacksItsMeta(t *testing.T) {
