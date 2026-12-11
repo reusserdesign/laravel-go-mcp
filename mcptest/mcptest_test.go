@@ -91,6 +91,28 @@ func (climateResource) Handle(r *mcp.Request) (*mcp.Response, error) {
 	return mcp.Text(r.String("city")), nil
 }
 
+type notesTool struct{}
+
+func (notesTool) Description() string { return "Returns the standup notes inline." }
+func (notesTool) Handle(r *mcp.Request) (*mcp.Response, error) {
+	plan, err := mcp.Embed(r, climateResource{}, map[string]string{"city": "Oslo"})
+	if err != nil {
+		return nil, err
+	}
+
+	return mcp.Text("Here are the notes.").
+		And(plan).
+		And(mcp.Text("# Standup").AsResource("file:///notes/standup.md", "text/markdown")), nil
+}
+
+type termsPrompt struct{}
+
+func (termsPrompt) Description() string { return "Answers with the booking terms." }
+func (termsPrompt) Handle(*mcp.Request) (*mcp.Response, error) {
+	return mcp.Text("Answer using the booking terms.").
+		And(mcp.Text("Cancellations are free until 48 hours before arrival.").AsResource("file:///hotel/terms.md", "text/markdown")), nil
+}
+
 func client(t testing.TB) *mcptest.Client {
 	app := laraveltest.New(t, laravel.Options{})
 
@@ -102,6 +124,25 @@ func client(t testing.TB) *mcptest.Client {
 		Prompts:      []mcp.Prompt{cityPrompt{}},
 		Resources:    []mcp.Resource{climateResource{}},
 	})
+}
+
+func TestEmbeddedResourcesAreSeen(t *testing.T) {
+	app := laraveltest.New(t, laravel.Options{})
+	c := mcptest.New(t, app.Context(), &mcp.Server{
+		Name:      "Hotel",
+		Tools:     []mcp.Tool{notesTool{}},
+		Prompts:   []mcp.Prompt{termsPrompt{}},
+		Resources: []mcp.Resource{climateResource{}},
+	})
+
+	c.Tool(notesTool{}, nil).
+		AssertSee("Here are the notes.").
+		AssertSee("Oslo").
+		AssertSee("# Standup").
+		AssertDontSee("file:///notes/standup.md")
+	c.Prompt(termsPrompt{}, nil).
+		AssertSee("Answer using the booking terms.").
+		AssertSee("Cancellations are free until 48 hours before arrival.")
 }
 
 func TestCompletionsAreAsserted(t *testing.T) {
