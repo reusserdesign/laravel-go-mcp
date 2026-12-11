@@ -90,9 +90,14 @@ type embeddedSkill struct {
 func (s embeddedSkill) Path() string { return s.dir }
 func (s embeddedSkill) FS() fs.FS    { return s.fsys }
 
-// InlineSkill is a skill written in code: its SKILL.md is made from Name,
-// Description, and Instructions, and Files are its other files, by their
-// paths in the skill, such as references/units.md.
+// InlineSkill is a skill written in code, or loaded from a database or
+// object storage: its SKILL.md is made from Name, Description, and
+// Instructions, and Files are its other files, by their paths in the skill,
+// such as references/units.md. It has the name, description, and size
+// limits of a skill directory.
+//
+// To offer it only to some callers, embed it in a type with a
+// ShouldRegister method.
 type InlineSkill struct {
 	Name         string
 	Description  string
@@ -128,19 +133,19 @@ type loadedSkill struct {
 func loadSkill(ctx context.Context, skill Skill) (*loadedSkill, error) {
 	loaded := &loadedSkill{skill: skill}
 
-	switch skill := skill.(type) {
-	case InlineSkill:
-		contents := skill.contents()
+	switch inline := skill.(type) {
+	case interface{ contents() map[string][]byte }:
+		contents := inline.contents()
 		size := 0
 		for name, data := range contents {
 			loaded.files = append(loaded.files, name)
 			size += len(data)
 		}
+		loaded.directory = skill.Path()
 		if len(contents) > MaxSkillFiles || size > MaxSkillSize {
-			return nil, fmt.Errorf("the skill [%s] must not contain more than %d files or %d MiB", skill.Name, MaxSkillFiles, MaxSkillSize>>20)
+			return nil, fmt.Errorf("the skill [%s] must not contain more than %d files or %d MiB", loaded.directory, MaxSkillFiles, MaxSkillSize>>20)
 		}
 		sort.Strings(loaded.files)
-		loaded.directory = skill.Name
 		loaded.read = func(file string) ([]byte, error) {
 			if data, ok := contents[file]; ok {
 				return data, nil

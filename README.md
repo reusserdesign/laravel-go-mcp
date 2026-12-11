@@ -102,7 +102,18 @@ type WeatherReportSkill struct{}
 func (WeatherReportSkill) Path() string { return "skills/weather-report" } // resources/skills/weather-report
 ```
 
-Optional methods: `FS() fs.FS` (read the directory from an `embed.FS`), `URI` and `ShouldRegister`. `mcp.SkillDirectory(path)`, `mcp.EmbeddedSkill(fsys, dir)` and `mcp.InlineSkill{Name, Description, Instructions, Files}` need no type of their own. A skill with invalid frontmatter, too many files, or a name that doesn't match its directory is reported and left out.
+Optional methods: `FS() fs.FS` (read the directory from an `embed.FS`), `URI` and `ShouldRegister`. `mcp.SkillDirectory(path)` and `mcp.EmbeddedSkill(fsys, dir)` need no type of their own. A skill with invalid frontmatter, too many files, or a name that doesn't match its directory is reported and left out.
+
+`mcp.InlineSkill` builds a skill from its contents instead of a directory, such as one stored in a database. Its `SKILL.md` frontmatter comes from `Name` and `Description`, followed by `Instructions`, and the keys of `Files` are paths in the skill. It has the same name, description and size rules. Embed it in a type with `ShouldRegister` to offer it to some callers only.
+
+```go
+mcp.InlineSkill{
+	Name:         "deploy",
+	Description:  "Deploy the app to staging, then production.",
+	Instructions: "# Deploy",
+	Files:        map[string]string{"references/steps.md": "1. Run the tests.\n2. Ship it.\n"},
+}
+```
 
 ### MCP Apps
 
@@ -292,7 +303,7 @@ Every feature of laravel/mcp v1 is here:
 | Progress and notifications from generators | `r.Progress`, `r.Notify` |
 | Completions (`match`, `result`) | `Complete` methods, `CompleteFrom` |
 | `CursorPaginator`, `per_page` | Cursor pagination with `PageSize` and `MaxPageSize` |
-| Skills (`Skill`, `DirectorySkill`, `InlineSkill`, `skills/list`, `skills/get`) | `Skill`, `SkillDirectory`, `EmbeddedSkill`, `InlineSkill` |
+| Skills (`Skill`, `DirectorySkill`, `Skill::make`, `skills/list`, `skills/get`) | `Skill`, `SkillDirectory`, `EmbeddedSkill`, `InlineSkill` |
 | `AppResource`, `#[AppMeta]`, `Csp`, `Permissions`, `Library`, `#[RendersApp]`, `x-mcp::app` | `App() AppMeta`, `CSP`, `Permission`, `Library`, `RendersApp() AppLink`, `mcp.App`, `{{ mcpApp }}` |
 | `ToolSearch`, `search_tools`, `execute_tools` | `mcp.ToolSearch` |
 | `subscriptions/listen` | Acknowledged and closed, as upstream |
