@@ -41,7 +41,10 @@ func TestMain(m *testing.M) {
 // modes.
 func serveStdio(mode string) int {
 	switch mode {
-	case "serve":
+	case "serve", "slow":
+		if mode == "slow" {
+			time.Sleep(time.Second)
+		}
 		app, err := laravel.New(laravel.Options{Env: config.NewEnv(map[string]string{"APP_ENV": "testing", "APP_NAME": "Stdio"})})
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -55,6 +58,12 @@ func serveStdio(mode string) int {
 	case "silent":
 		_, _ = io.Copy(io.Discard, os.Stdin)
 		return 0
+	case "stderr":
+		go func() { _, _ = io.Copy(io.Discard, os.Stdin); os.Exit(0) }()
+		for {
+			fmt.Fprintln(os.Stderr, "still working")
+			time.Sleep(50 * time.Millisecond)
+		}
 	case "crash":
 		fmt.Fprintln(os.Stderr, "the server could not find its configuration")
 		return 3
