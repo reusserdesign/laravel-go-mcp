@@ -29,6 +29,21 @@ type Annotations struct {
 	LastModified string
 }
 
+// merge is a with each annotation over sets replacing a's.
+func (a Annotations) merge(over Annotations) Annotations {
+	if over.Audience != nil {
+		a.Audience = over.Audience
+	}
+	if over.Priority != nil {
+		a.Priority = over.Priority
+	}
+	if over.LastModified != "" {
+		a.LastModified = over.LastModified
+	}
+
+	return a
+}
+
 // check reports a priority outside 0 to 1, or a LastModified that isn't an
 // ISO 8601 timestamp.
 func (a Annotations) check() error {
@@ -238,6 +253,16 @@ func (c Content) WithMimeType(mimeType string) Content {
 // and when it last changed.
 func (c Content) WithAnnotations(annotations Annotations) Content {
 	c.annotations = annotations
+
+	return c
+}
+
+// MergeAnnotations sets the annotations given and keeps the content's
+// others, such as an embedded resource's own:
+//
+//	content.MergeAnnotations(mcp.Annotations{Priority: new(0.2)})
+func (c Content) MergeAnnotations(annotations Annotations) Content {
+	c.annotations = c.annotations.merge(annotations)
 
 	return c
 }
