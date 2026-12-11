@@ -84,6 +84,44 @@ func TestASilentLocalServerTimesOut(t *testing.T) {
 	}
 }
 
+func TestAQuietLocalServerAnswersAfterAPause(t *testing.T) {
+	timeout := 300 * time.Millisecond
+	c := local(t, "serve", client.WithTimeout(timeout))
+	ctx := context.Background()
+
+	if err := c.Ping(ctx); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(2 * timeout)
+	result, err := c.CallTool(ctx, "current-weather", map[string]any{"location": "Seattle"})
+	if err != nil || result.Text() != "The weather in Seattle is sunny." {
+		t.Fatalf("expected an answer after the pause, got %v, %v", result, err)
+	}
+}
+
+func TestALocalServerWritingOnlyToStderrTimesOut(t *testing.T) {
+	c := local(t, "stderr", client.WithTimeout(300*time.Millisecond))
+
+	start := time.Now()
+	err := c.Connect(context.Background())
+	var timeoutErr *client.TimeoutError
+	if !errors.As(err, &timeoutErr) {
+		t.Fatalf("expected a timeout, got %v", err)
+	}
+	// The probe and the initialize fallback each wait for one timeout.
+	if elapsed := time.Since(start); elapsed > 3*time.Second {
+		t.Fatalf("stderr output kept the wait going for %s", elapsed)
+	}
+}
+
+func TestASlowLocalServerIsAwaitedWithoutATimeout(t *testing.T) {
+	c := local(t, "slow", client.WithTimeout(0))
+
+	if err := c.Ping(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestALocalServerThatExitsEarlyReportsItsStderr(t *testing.T) {
 	c := local(t, "crash")
 
