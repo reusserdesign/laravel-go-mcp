@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -125,6 +126,61 @@ func TestInlineSkillsWriteTheirOwnSKILLmd(t *testing.T) {
 	equal(t, skill["frontmatter"], map[string]any{"name": "unit-conversion", "description": "Converts units: Celsius and Fahrenheit."})
 	client.Resource("skill://unit-conversion/SKILL.md").AssertSee("Multiply by 9/5 and add 32.")
 	client.Resource("skill://unit-conversion/tables/common%20temps.md").AssertOK().AssertSee("| C | F |")
+}
+
+func TestInlineSkillsAreServedLikeDirectories(t *testing.T) {
+	client := skillsClient(t, skilled(mcp.InlineSkill{
+		Name:         "deploy",
+		Description:  "Deploy the app: staging, then production.",
+		Instructions: "# Deploy",
+		Files:        map[string]string{"references/steps.md": "1. Ship it.\n"},
+	}))
+
+	skillMD := "---\nname: deploy\ndescription: \"Deploy the app: staging, then production.\"\n---\n\n# Deploy\n"
+	digest := func(contents string) string {
+		sum := sha256.Sum256([]byte(contents))
+		return "sha256:" + hex.EncodeToString(sum[:])
+	}
+	entry := map[string]any{
+		"uri":         "skill://deploy/SKILL.md",
+		"frontmatter": map[string]any{"name": "deploy", "description": "Deploy the app: staging, then production."},
+		"resources": []any{
+			map[string]any{"uri": "skill://deploy/SKILL.md", "digest": digest(skillMD), "size": float64(len(skillMD))},
+			map[string]any{"uri": "skill://deploy/references/steps.md", "digest": digest("1. Ship it.\n"), "size": float64(12)},
+		},
+	}
+
+	equal(t, client.Skills().Get("skill://deploy/SKILL.md"), entry)
+	equal(t, client.Skill("skill://deploy/SKILL.md").Result()["skill"], entry)
+	equal(t, client.Resource("skill://deploy/SKILL.md").Result()["contents"].([]any)[0].(map[string]any)["text"], skillMD)
+	client.Resource("skill://deploy/references/steps.md").AssertOK().AssertSee("1. Ship it.")
+	client.Resource("skill://deploy/missing.md").AssertErrorCode(mcp.CodeInvalidParams)
+}
+
+func TestInlineSkillsKeepTheLimitsOfDirectories(t *testing.T) {
+	files := map[string]string{}
+	for i := 1; i <= mcp.MaxSkillFiles; i++ {
+		files[fmt.Sprintf("file-%d.md", i)] = "x"
+	}
+	client := skillsClient(t, skilled(
+		mcp.InlineSkill{Name: "Bad Name", Description: "A demo skill.", Instructions: "# Demo"},
+		mcp.InlineSkill{Name: "crowded", Description: "A demo skill.", Instructions: "# Demo", Files: files},
+		mcp.InlineSkill{Name: "demo", Description: "A demo skill.", Instructions: "# Demo"},
+	))
+
+	equal(t, client.Skills().Names(), []string{"skill://demo/SKILL.md"})
+}
+
+type memberSkill struct{ mcp.InlineSkill }
+
+func (memberSkill) ShouldRegister(r *mcp.Request) bool { return r.User[User]() != nil }
+
+func TestInlineSkillsMayBeOfferedOnlyToSomeCallers(t *testing.T) {
+	client := skillsClient(t, skilled(memberSkill{mcp.InlineSkill{Name: "deploy", Description: "Deploys.", Instructions: "# Deploy"}}))
+
+	client.Skills().AssertCount(0)
+	client.ActingAs(taylor(true)).Skills().AssertRegistered("skill://deploy/SKILL.md")
+	client.ActingAs(taylor(true)).Resource("skill://deploy/SKILL.md").AssertOK().AssertSee("# Deploy")
 }
 
 func TestEmbeddedSkillsReadFromTheirFileSystem(t *testing.T) {
