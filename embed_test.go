@@ -211,3 +211,20 @@ func TestEmbeddedTemplatesNeedEveryVariable(t *testing.T) {
 	}
 	equal(t, res.Content()[0].Text(), "")
 }
+
+func TestEmbeddedResourcesMergeAnnotationsOverTheirOwn(t *testing.T) {
+	result := embed(t, func(r *mcp.Request) (*mcp.Response, error) {
+		res, err := mcp.Embed(r, IconedResource{}, nil)
+		if err != nil {
+			return nil, err
+		}
+
+		return res.MergeAnnotations(mcp.Annotations{Priority: new(0.2)}), nil
+	})
+
+	equal(t, path(result, "content.0.annotations"), map[string]any{
+		"audience":     []any{"user"},
+		"priority":     0.2,
+		"lastModified": "2026-01-12T15:00:58Z",
+	})
+}
