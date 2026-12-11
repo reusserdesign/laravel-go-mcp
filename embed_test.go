@@ -211,3 +211,18 @@ func TestEmbeddedTemplatesNeedEveryVariable(t *testing.T) {
 	}
 	equal(t, res.Content()[0].Text(), "")
 }
+
+type EmbeddingResource struct{}
+
+func (EmbeddingResource) Description() string { return "Embeds another resource." }
+func (EmbeddingResource) URI() string         { return "reports://embedding" }
+func (EmbeddingResource) Handle(r *mcp.Request) (*mcp.Response, error) {
+	return mcp.Embed(r, IconedResource{}, nil)
+}
+
+func TestResourcesCantAnswerWithAnEmbeddedResource(t *testing.T) {
+	server := &mcp.Server{Name: "Embeds", Resources: []mcp.Resource{EmbeddingResource{}, IconedResource{}}}
+
+	testServer(t, server).Resource("reports://embedding").AssertErrorCode(-32603)
+	testServer(t, server).Resource("reports://daily").AssertOK()
+}
