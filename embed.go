@@ -147,6 +147,23 @@ func (r *Response) WithAnnotations(annotations Annotations) *Response {
 	return r
 }
 
+// MergeAnnotations sets the annotations given on every piece of content and
+// keeps their others, as laravel/mcp's annotations argument does for an
+// embedded resource, which keeps the resource's own:
+//
+//	res, err := mcp.Embed(r, ReportResource{}, nil)
+//	if err != nil {
+//		return nil, err
+//	}
+//	return res.MergeAnnotations(mcp.Annotations{Priority: new(0.2)}), nil
+func (r *Response) MergeAnnotations(annotations Annotations) *Response {
+	for i := range r.content {
+		r.content[i] = r.content[i].MergeAnnotations(annotations)
+	}
+
+	return r
+}
+
 // FromStorage is the image or audio file at path on a storage disk: the
 // default disk when disk is "". Its MIME type comes from the disk.
 func FromStorage(ctx context.Context, path, disk string) (*Response, error) {
