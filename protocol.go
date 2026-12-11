@@ -175,8 +175,8 @@ func (in incoming) protocolVersion() string {
 	return version
 }
 
-// headerName is the value Mcp-Name must carry: the tool or prompt name, or
-// the resource URI.
+// headerName is the value Mcp-Name must carry: the tool or prompt name, the
+// resource URI, or the task id of a Tasks extension request.
 func (in incoming) headerName() (string, bool) {
 	var key string
 	switch in.method {
@@ -184,6 +184,8 @@ func (in incoming) headerName() (string, bool) {
 		key = "name"
 	case "resources/read":
 		key = "uri"
+	case "tasks/get", "tasks/update", "tasks/cancel":
+		key = "taskId"
 	default:
 		return "", false
 	}
