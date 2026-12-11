@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -169,6 +170,18 @@ type User struct {
 	ID         int64
 	Name       string
 	Subscribed bool
+}
+
+func (u User) AuthIdentifier() string {
+	return strconv.FormatInt(u.ID, 10)
+}
+
+func (u User) AuthPassword() string {
+	return ""
+}
+
+func (u User) AuthRememberToken() string {
+	return ""
 }
 
 func apiTokens(r *web.Request) (*User, error) {

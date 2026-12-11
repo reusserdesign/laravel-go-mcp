@@ -51,7 +51,7 @@ func New(t testing.TB, ctx context.Context, server *mcp.Server) *Client {
 }
 
 // ActingAs returns a client that calls as user, whom Request.User returns.
-func (c *Client) ActingAs[U any](user *U) *Client {
+func (c *Client) ActingAs[U auth.Authenticatable](user *U) *Client {
 	clone := *c
 	clone.ctx = auth.WithUser(c.ctx, user)
 
