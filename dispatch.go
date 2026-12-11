@@ -304,6 +304,11 @@ func (s *Server) readResource(ctx context.Context, in incoming, c call) (message
 	mimeType := resourceMimeType(resource)
 	contents := make([]message, len(res.content))
 	for i, content := range res.content {
+		// A resource's contents are the resource: one embedded in them, as
+		// tools and prompts may answer with, is a mistake upstream refuses.
+		if content.kind == embeddedContent {
+			return nil, rpcError(ctx, fmt.Errorf("mcp: resource [%s] answered with an embedded resource, which only tools and prompts may return", uri))
+		}
 		contents[i] = content.resourceContents(uri, mimeType)
 		if isApp {
 			meta, _ := contents[i]["_meta"].(map[string]any)
