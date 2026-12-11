@@ -104,6 +104,18 @@ func (WeatherReportSkill) Path() string { return "skills/weather-report" } // re
 
 Optional methods: `FS() fs.FS` (read the directory from an `embed.FS`), `URI` and `ShouldRegister`. `mcp.SkillDirectory(path)`, `mcp.EmbeddedSkill(fsys, dir)` and `mcp.InlineSkill{Name, Description, Instructions, Files}` need no type of their own. A skill with invalid frontmatter, too many files, or a name that doesn't match its directory is reported and left out.
 
+For skills that change while the server runs, such as ones kept in a database or written for the caller, set `SkillsFor`, which builds them for each request, as upstream's `Server::boot()` does with `Skill::make`:
+
+```go
+server.SkillsFor = func(r *mcp.Request) ([]mcp.Skill, error) {
+	var skills []mcp.Skill
+	for _, stored := range storedSkills(r) {
+		skills = append(skills, mcp.InlineSkill{Name: stored.Name, Description: stored.Description, Instructions: stored.Body})
+	}
+	return skills, nil
+}
+```
+
 ### MCP Apps
 
 An app resource is HTML that hosts render in a sandbox. A resource with an `App() mcp.AppMeta` method is one: its URI defaults to `ui://resources/{name}`, its MIME type to `text/html;profile=mcp-app`, and its listing and contents carry the CSP, permissions, sandbox domain and border preference in `_meta.ui`. A tool's `RendersApp() mcp.AppLink` shows its results in the app.

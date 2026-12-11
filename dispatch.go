@@ -147,7 +147,7 @@ func (s *Server) answer(ctx context.Context, in incoming, c call) (message, *RPC
 		}
 		return s.complete(ctx, in, c)
 	case "skills/list", "skills/get":
-		if len(s.Skills) == 0 {
+		if !s.hasSkills() {
 			break
 		}
 		if in.method == "skills/list" {

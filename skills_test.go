@@ -199,3 +199,26 @@ func TestSkillsAreListedInPages(t *testing.T) {
 		t.Error("skills/list has no cache hints")
 	}
 }
+
+func TestSkillsMayBeBuiltForEachRequest(t *testing.T) {
+	// Skills kept elsewhere, such as in a database, which change while the
+	// server runs.
+	stored := []mcp.InlineSkill{{Name: "unit-conversion", Description: "Converts units.", Instructions: "Multiply by 9/5 and add 32."}}
+	server := &mcp.Server{Name: "Skilled", Tools: []mcp.Tool{CurrentWeatherTool{}}, SkillsFor: func(*mcp.Request) ([]mcp.Skill, error) {
+		skills := make([]mcp.Skill, len(stored))
+		for i, skill := range stored {
+			skills[i] = skill
+		}
+
+		return skills, nil
+	}}
+	client := skillsClient(t, server)
+
+	capabilities := client.Request("server/discover", nil).Result()["capabilities"].(map[string]any)
+	equal(t, capabilities["extensions"], map[string]any{mcp.SkillExtension: map[string]any{}})
+	client.Skills().AssertCount(1).AssertRegistered("skill://unit-conversion/SKILL.md")
+
+	stored = append(stored, mcp.InlineSkill{Name: "packing-list", Description: "Writes packing lists.", Instructions: "Check the forecast first."})
+	client.Skills().AssertCount(2).AssertRegistered("skill://packing-list/SKILL.md")
+	client.Resource("skill://packing-list/SKILL.md").AssertOK().AssertSee("Check the forecast first.")
+}

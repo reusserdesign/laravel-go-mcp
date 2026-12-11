@@ -48,6 +48,11 @@ type Server struct {
 	// Skills are instructions and files agents load when a task calls for
 	// them, listed with skills/list and read as skill:// resources.
 	Skills []Skill
+	// SkillsFor adds skills built for each request, such as ones kept in a
+	// database or written for the caller, as laravel/mcp's Server::boot()
+	// adds them with Skill::make. It runs whenever skills are listed or read.
+	// An error is reported, and the caller gets Skills alone.
+	SkillsFor func(r *Request) ([]Skill, error)
 
 	// PageSize is how many tools, resources, prompts, or skills one page of a
 	// listing holds when the client doesn't ask for a size with per_page. It
@@ -231,7 +236,7 @@ func (s *Server) extensions() map[string]any {
 	if _, ok := extensions[AppExtension]; !ok && s.hasApps() {
 		extensions[AppExtension] = message{}
 	}
-	if _, ok := extensions[SkillExtension]; !ok && len(s.Skills) > 0 {
+	if _, ok := extensions[SkillExtension]; !ok && s.hasSkills() {
 		extensions[SkillExtension] = message{}
 	}
 

@@ -398,13 +398,34 @@ func skillMimeType(file string) string {
 	return "application/octet-stream"
 }
 
+// hasSkills reports whether the server offers skills: registered ones, or
+// ones it builds for each request.
+func (s *Server) hasSkills() bool {
+	return len(s.Skills) > 0 || s.SkillsFor != nil
+}
+
+// skillsFor is Skills and the skills SkillsFor builds for r.
+func (s *Server) skillsFor(ctx context.Context, r *Request) []Skill {
+	if s.SkillsFor == nil {
+		return s.Skills
+	}
+	built, err := s.SkillsFor(r)
+	if err != nil {
+		laravel.Report(ctx, fmt.Errorf("mcp: building the request's skills: %w", err))
+
+		return s.Skills
+	}
+
+	return append(slices.Clip(s.Skills), built...)
+}
+
 // skills are the skills offered to the caller of r, each loaded once. A
 // skill that can't be loaded, or whose URI another skill has, is reported
 // and left out.
 func (s *Server) skills(ctx context.Context, r *Request) []*loadedSkill {
 	var loaded []*loadedSkill
 	seen := map[string]bool{}
-	for _, skill := range s.Skills {
+	for _, skill := range s.skillsFor(ctx, r) {
 		if !offered(skill, r) {
 			continue
 		}
@@ -457,7 +478,7 @@ func (s *Server) getSkill(ctx context.Context, in incoming, c call) (message, *R
 
 // skillFileAt finds the skill file at uri, offered to the caller of r.
 func (s *Server) skillFileAt(ctx context.Context, uri string, r *Request) (*loadedSkill, string, bool) {
-	if len(s.Skills) == 0 {
+	if !s.hasSkills() {
 		return nil, "", false
 	}
 	for _, skill := range s.skills(ctx, r) {
