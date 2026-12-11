@@ -100,6 +100,28 @@ func TestHeadersWithControlCharactersAreRefused(t *testing.T) {
 		AssertJSONPath("error.message", "Header mismatch: the Mcp-Name header value contains invalid characters")
 }
 
+func TestTaskRequestsMirrorTheirTaskIDInMcpName(t *testing.T) {
+	client := newApp(t)
+
+	for _, method := range []string{"tasks/get", "tasks/update", "tasks/cancel"} {
+		params := map[string]any{"taskId": "task-123"}
+
+		post(t, client, "/mcp/weather", method, "task-123", params).
+			AssertNotFound().
+			AssertJSONPath("error.code", -32601)
+
+		post(t, client, "/mcp/weather", method, "task-456", params).
+			AssertBadRequest().
+			AssertJSONPath("error.code", -32020).
+			AssertJSONPath("error.message", "Header mismatch: Mcp-Name header value 'task-456' does not match body value 'task-123'")
+
+		post(t, client, "/mcp/weather", method, "", params).
+			AssertBadRequest().
+			AssertJSONPath("error.code", -32020).
+			AssertJSONPath("error.message", "Header mismatch: the Mcp-Name header is missing")
+	}
+}
+
 func TestLegacyClientsHeadersMustMatchWhenSent(t *testing.T) {
 	client := newApp(t)
 	request := map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": map[string]any{}}
