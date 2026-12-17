@@ -5,7 +5,7 @@ go 1.27
 replace github.com/reusserdesign/laravel-go-mcp => ../
 
 require (
-	github.com/modelcontextprotocol/go-sdk v1.9.0
+	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/reusserdesign/laravel-go-mcp v0.0.0-00010101000000-000000000000
 	go.laravel.com v0.4.0
 )
